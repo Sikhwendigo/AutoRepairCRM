@@ -1,4 +1,4 @@
-import { mockData } from "@/lib/mockData";
+import { useStore } from "@/lib/store";
 import {
   Table,
   TableBody,
@@ -13,16 +13,17 @@ import { Search, Plus, Car } from "lucide-react";
 import { useState } from "react";
 
 export default function Vehicles() {
+  const { vehicles, customers } = useStore();
   const [search, setSearch] = useState("");
   
-  const filteredVehicles = mockData.vehicles.filter(v => 
+  const filteredVehicles = vehicles.filter(v => 
     v.make.toLowerCase().includes(search.toLowerCase()) ||
     v.model.toLowerCase().includes(search.toLowerCase()) ||
     v.plate.toLowerCase().includes(search.toLowerCase()) ||
     v.vin.toLowerCase().includes(search.toLowerCase())
   );
 
-  const getCustomerName = (id: string) => mockData.customers.find(c => c.id === id)?.name || 'Unknown';
+  const getCustomerName = (id: string) => customers.find(c => c.id === id)?.name || 'Unknown';
 
   return (
     <div className="space-y-6">
@@ -58,26 +59,34 @@ export default function Vehicles() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filteredVehicles.map((vehicle) => (
-              <TableRow key={vehicle.id}>
-                <TableCell className="font-medium">
-                   <div className="flex items-center gap-2">
-                      <Car className="w-4 h-4 text-muted-foreground" />
-                      {vehicle.year} {vehicle.make} {vehicle.model}
-                   </div>
-                </TableCell>
-                <TableCell className="font-mono text-xs">{vehicle.vin}</TableCell>
-                <TableCell>
-                   <span className="inline-block px-2 py-1 rounded bg-yellow-100 text-yellow-800 border border-yellow-300 font-mono font-bold text-xs">
-                     {vehicle.plate.toUpperCase()}
-                   </span>
-                </TableCell>
-                <TableCell>{getCustomerName(vehicle.customerId)}</TableCell>
-                <TableCell className="text-right">
-                  <Button variant="ghost" size="sm">History</Button>
+            {vehicles.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
+                  No vehicles found.
                 </TableCell>
               </TableRow>
-            ))}
+            ) : (
+              filteredVehicles.map((vehicle) => (
+                <TableRow key={vehicle.id}>
+                  <TableCell className="font-medium">
+                     <div className="flex items-center gap-2">
+                        <Car className="w-4 h-4 text-muted-foreground" />
+                        {vehicle.year} {vehicle.make} {vehicle.model}
+                     </div>
+                  </TableCell>
+                  <TableCell className="font-mono text-xs">{vehicle.vin}</TableCell>
+                  <TableCell>
+                     <span className="inline-block px-2 py-1 rounded bg-yellow-100 text-yellow-800 border border-yellow-300 font-mono font-bold text-xs">
+                       {vehicle.plate.toUpperCase()}
+                     </span>
+                  </TableCell>
+                  <TableCell>{getCustomerName(vehicle.customerId)}</TableCell>
+                  <TableCell className="text-right">
+                    <Button variant="ghost" size="sm">History</Button>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
           </TableBody>
         </Table>
       </div>

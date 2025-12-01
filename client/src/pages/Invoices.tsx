@@ -1,4 +1,4 @@
-import { mockData, Invoice } from "@/lib/mockData";
+import { useStore, Invoice, InvoiceItem } from "@/lib/store";
 import {
   Table,
   TableBody,
@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Search, Plus, FileText, Download, CreditCard, Mail, Printer, MoreVertical, Send, Check } from "lucide-react";
+import { Search, Plus, FileText, Download, CreditCard, Mail, Printer, MoreVertical, Send, Check, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
@@ -43,20 +43,86 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 export default function Invoices() {
+  const { invoices, customers, addInvoice } = useStore();
   const [search, setSearch] = useState("");
   const { toast } = useToast();
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   
-  // Mock state for the create form
-  const [newInvoiceCustomer, setNewInvoiceCustomer] = useState("");
+  // Form State
+  const [customerId, setCustomerId] = useState("");
+  const [items, setItems] = useState<Omit<InvoiceItem, 'id' | 'total'>[]>([
+    { description: "", quantity: 1, unitPrice: 0 }
+  ]);
 
-  const filteredInvoices = mockData.invoices.filter(inv => 
+  const filteredInvoices = invoices.filter(inv => 
     inv.customerName.toLowerCase().includes(search.toLowerCase()) ||
     inv.id.toLowerCase().includes(search.toLowerCase())
   );
+
+  const handleAddItem = () => {
+    setItems([...items, { description: "", quantity: 1, unitPrice: 0 }]);
+  };
+
+  const handleItemChange = (index: number, field: keyof typeof items[0], value: string | number) => {
+    const newItems = [...items];
+    newItems[index] = { ...newItems[index], [field]: value };
+    setItems(newItems);
+  };
+
+  const handleRemoveItem = (index: number) => {
+    setItems(items.filter((_, i) => i !== index));
+  };
+
+  const handleCreateInvoice = () => {
+    if (!customerId) {
+      toast({ title: "Error", description: "Please select a customer", variant: "destructive" });
+      return;
+    }
+
+    const customer = customers.find(c => c.id === customerId);
+    if (!customer) return;
+
+    const invoiceItems = items.map(item => ({
+      ...item,
+      id: Math.random().toString(36).substr(2, 9),
+      total: item.quantity * item.unitPrice,
+    }));
+
+    const subtotal = invoiceItems.reduce((sum, item) => sum + item.total, 0);
+    const vat = subtotal * 0.15;
+    const total = subtotal + vat;
+    const date = new Date();
+    const dueDate = new Date();
+    dueDate.setDate(date.getDate() + 14);
+
+    addInvoice({
+      customerId: customer.id,
+      customerName: customer.name,
+      customerEmail: customer.email,
+      status: "Unpaid",
+      date,
+      dueDate,
+      items: invoiceItems,
+      subtotal,
+      vat,
+      total,
+    });
+
+    setIsCreateOpen(false);
+    setCustomerId("");
+    setItems([{ description: "", quantity: 1, unitPrice: 0 }]);
+    toast({ title: "Invoice Created", description: "New invoice generated successfully." });
+  };
 
   const handleSendEmail = (invoice: Invoice) => {
     toast({
@@ -84,33 +150,72 @@ export default function Invoices() {
               Create Invoice
             </Button>
           </DialogTrigger>
-          <DialogContent className="sm:max-w-[425px]">
+          <DialogContent className="sm:max-w-[600px]">
             <DialogHeader>
               <DialogTitle>Create New Invoice</DialogTitle>
               <DialogDescription>
-                Create a new invoice manually or from a job card.
+                Select a customer and add items to create an invoice.
               </DialogDescription>
             </DialogHeader>
             <div className="grid gap-4 py-4">
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="customer" className="text-right">
-                  Customer
-                </Label>
-                <Input id="customer" value={newInvoiceCustomer} onChange={e => setNewInvoiceCustomer(e.target.value)} className="col-span-3" placeholder="Search customer..." />
+              <div className="grid gap-2">
+                <Label htmlFor="customer">Customer</Label>
+                <Select value={customerId} onValueChange={setCustomerId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select customer" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {customers.map(c => (
+                      <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="job" className="text-right">
-                  Job Ref
-                </Label>
-                <Input id="job" className="col-span-3" placeholder="Select job card (Optional)" />
+              
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <Label>Items</Label>
+                  <Button type="button" variant="ghost" size="sm" onClick={handleAddItem}>
+                    <Plus className="w-4 h-4 mr-2" /> Add Item
+                  </Button>
+                </div>
+                {items.map((item, index) => (
+                  <div key={index} className="grid grid-cols-12 gap-2 items-end">
+                    <div className="col-span-6">
+                      <Input 
+                        placeholder="Description" 
+                        value={item.description} 
+                        onChange={e => handleItemChange(index, 'description', e.target.value)} 
+                      />
+                    </div>
+                    <div className="col-span-2">
+                      <Input 
+                        type="number" 
+                        placeholder="Qty" 
+                        value={item.quantity} 
+                        onChange={e => handleItemChange(index, 'quantity', parseFloat(e.target.value))} 
+                      />
+                    </div>
+                    <div className="col-span-3">
+                      <Input 
+                        type="number" 
+                        placeholder="Price" 
+                        value={item.unitPrice} 
+                        onChange={e => handleItemChange(index, 'unitPrice', parseFloat(e.target.value))} 
+                      />
+                    </div>
+                    <div className="col-span-1">
+                      <Button type="button" variant="ghost" size="icon" onClick={() => handleRemoveItem(index)}>
+                        <Trash2 className="w-4 h-4 text-destructive" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setIsCreateOpen(false)}>Cancel</Button>
-              <Button onClick={() => {
-                setIsCreateOpen(false);
-                toast({ title: "Invoice Created", description: "Draft invoice #INV-2024099 created." });
-              }}>Create Draft</Button>
+              <Button onClick={handleCreateInvoice}>Generate Invoice</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -141,165 +246,173 @@ export default function Invoices() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filteredInvoices.map((inv) => (
-              <TableRow key={inv.id}>
-                <TableCell className="font-mono text-xs font-medium text-primary cursor-pointer hover:underline" onClick={() => setSelectedInvoice(inv)}>
-                  {inv.id}
-                </TableCell>
-                <TableCell className="text-muted-foreground text-sm">{format(inv.date, 'MMM d, yyyy')}</TableCell>
-                <TableCell className="font-medium">
-                  <div className="flex flex-col">
-                    <span>{inv.customerName}</span>
-                    <span className="text-xs text-muted-foreground">{inv.customerEmail}</span>
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <Badge variant={inv.status === 'Paid' ? 'default' : inv.status === 'Overdue' ? 'destructive' : 'outline'} className={inv.status === 'Unpaid' ? 'text-amber-600 border-amber-200 bg-amber-50' : ''}>
-                    {inv.status}
-                  </Badge>
-                </TableCell>
-                <TableCell className="text-right font-mono">R {inv.total.toFixed(2)}</TableCell>
-                <TableCell className="text-right">
-                  <div className="flex justify-end gap-2">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleSendEmail(inv)}>
-                          <Mail className="w-4 h-4" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>Email Invoice</TooltipContent>
-                    </Tooltip>
-                    
-                    <Sheet>
-                      <SheetTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setSelectedInvoice(inv)}>
-                          <FileText className="w-4 h-4" />
-                        </Button>
-                      </SheetTrigger>
-                      <SheetContent className="w-[400px] sm:w-[540px] overflow-y-auto">
-                        {selectedInvoice && (
-                          <div className="space-y-6">
-                            <SheetHeader className="pb-4 border-b">
-                              <div className="flex justify-between items-start">
-                                <div>
-                                  <SheetTitle className="text-2xl font-bold text-primary">{selectedInvoice.id}</SheetTitle>
-                                  <SheetDescription>
-                                    Issued on {format(selectedInvoice.date, 'dd MMM yyyy')}
-                                  </SheetDescription>
-                                </div>
-                                <Badge variant={selectedInvoice.status === 'Paid' ? 'default' : 'outline'}>
-                                  {selectedInvoice.status}
-                                </Badge>
-                              </div>
-                            </SheetHeader>
-
-                            <div className="space-y-4">
-                              <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                  <h4 className="text-sm font-medium text-muted-foreground mb-1">Bill To</h4>
-                                  <p className="font-medium">{selectedInvoice.customerName}</p>
-                                  <p className="text-sm text-muted-foreground">{selectedInvoice.customerEmail}</p>
-                                </div>
-                                <div className="text-right">
-                                  <h4 className="text-sm font-medium text-muted-foreground mb-1">Due Date</h4>
-                                  <p className="font-medium">{format(selectedInvoice.dueDate, 'dd MMM yyyy')}</p>
-                                </div>
-                              </div>
-
-                              <Separator />
-
-                              <div>
-                                <h4 className="font-medium mb-3">Items</h4>
-                                <Table>
-                                  <TableHeader>
-                                    <TableRow>
-                                      <TableHead className="pl-0">Description</TableHead>
-                                      <TableHead className="text-right">Qty</TableHead>
-                                      <TableHead className="text-right">Total</TableHead>
-                                    </TableRow>
-                                  </TableHeader>
-                                  <TableBody>
-                                    {selectedInvoice.items.map((item) => (
-                                      <TableRow key={item.id}>
-                                        <TableCell className="pl-0 py-2">
-                                          <span className="font-medium block">{item.description}</span>
-                                          <span className="text-xs text-muted-foreground">@ R {item.unitPrice.toFixed(2)}</span>
-                                        </TableCell>
-                                        <TableCell className="text-right py-2">{item.quantity}</TableCell>
-                                        <TableCell className="text-right py-2">R {item.total.toFixed(2)}</TableCell>
-                                      </TableRow>
-                                    ))}
-                                  </TableBody>
-                                </Table>
-                              </div>
-
-                              <Separator />
-
-                              <div className="space-y-1.5">
-                                <div className="flex justify-between text-sm">
-                                  <span className="text-muted-foreground">Subtotal</span>
-                                  <span>R {selectedInvoice.subtotal.toFixed(2)}</span>
-                                </div>
-                                <div className="flex justify-between text-sm">
-                                  <span className="text-muted-foreground">VAT (15%)</span>
-                                  <span>R {selectedInvoice.vat.toFixed(2)}</span>
-                                </div>
-                                <Separator className="my-2" />
-                                <div className="flex justify-between font-bold text-lg">
-                                  <span>Total</span>
-                                  <span>R {selectedInvoice.total.toFixed(2)}</span>
-                                </div>
-                              </div>
-
-                              <div className="grid grid-cols-2 gap-3 pt-6">
-                                <Button variant="outline" className="w-full" onClick={() => handleDownload(selectedInvoice.id)}>
-                                  <Download className="w-4 h-4 mr-2" />
-                                  PDF
-                                </Button>
-                                <Button className="w-full" onClick={() => handleSendEmail(selectedInvoice)}>
-                                  <Send className="w-4 h-4 mr-2" />
-                                  Send Email
-                                </Button>
-                              </div>
-                              
-                              <div className="pt-4">
-                                <Button variant="secondary" className="w-full bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200">
-                                   <CreditCard className="w-4 h-4 mr-2" />
-                                   Pay with Yoco / PayFast
-                                </Button>
-                              </div>
-                            </div>
-                          </div>
-                        )}
-                      </SheetContent>
-                    </Sheet>
-
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-8 w-8">
-                          <MoreVertical className="w-4 h-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                        <DropdownMenuItem onClick={() => handleSendEmail(inv)}>
-                          <Mail className="w-4 h-4 mr-2" />
-                          Email Customer
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => handleDownload(inv.id)}>
-                          <Printer className="w-4 h-4 mr-2" />
-                          Print Invoice
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem className="text-destructive">
-                          Delete Invoice
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
+            {invoices.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
+                  No invoices found. Create your first invoice.
                 </TableCell>
               </TableRow>
-            ))}
+            ) : (
+              filteredInvoices.map((inv) => (
+                <TableRow key={inv.id}>
+                  <TableCell className="font-mono text-xs font-medium text-primary cursor-pointer hover:underline" onClick={() => setSelectedInvoice(inv)}>
+                    {inv.id}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground text-sm">{format(inv.date, 'MMM d, yyyy')}</TableCell>
+                  <TableCell className="font-medium">
+                    <div className="flex flex-col">
+                      <span>{inv.customerName}</span>
+                      <span className="text-xs text-muted-foreground">{inv.customerEmail}</span>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={inv.status === 'Paid' ? 'default' : inv.status === 'Overdue' ? 'destructive' : 'outline'} className={inv.status === 'Unpaid' ? 'text-amber-600 border-amber-200 bg-amber-50' : ''}>
+                      {inv.status}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-right font-mono">R {inv.total.toFixed(2)}</TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex justify-end gap-2">
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleSendEmail(inv)}>
+                            <Mail className="w-4 h-4" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>Email Invoice</TooltipContent>
+                      </Tooltip>
+                      
+                      <Sheet>
+                        <SheetTrigger asChild>
+                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setSelectedInvoice(inv)}>
+                            <FileText className="w-4 h-4" />
+                          </Button>
+                        </SheetTrigger>
+                        <SheetContent className="w-[400px] sm:w-[540px] overflow-y-auto">
+                          {selectedInvoice && (
+                            <div className="space-y-6">
+                              <SheetHeader className="pb-4 border-b">
+                                <div className="flex justify-between items-start">
+                                  <div>
+                                    <SheetTitle className="text-2xl font-bold text-primary">{selectedInvoice.id}</SheetTitle>
+                                    <SheetDescription>
+                                      Issued on {format(selectedInvoice.date, 'dd MMM yyyy')}
+                                    </SheetDescription>
+                                  </div>
+                                  <Badge variant={selectedInvoice.status === 'Paid' ? 'default' : 'outline'}>
+                                    {selectedInvoice.status}
+                                  </Badge>
+                                </div>
+                              </SheetHeader>
+
+                              <div className="space-y-4">
+                                <div className="grid grid-cols-2 gap-4">
+                                  <div>
+                                    <h4 className="text-sm font-medium text-muted-foreground mb-1">Bill To</h4>
+                                    <p className="font-medium">{selectedInvoice.customerName}</p>
+                                    <p className="text-sm text-muted-foreground">{selectedInvoice.customerEmail}</p>
+                                  </div>
+                                  <div className="text-right">
+                                    <h4 className="text-sm font-medium text-muted-foreground mb-1">Due Date</h4>
+                                    <p className="font-medium">{format(selectedInvoice.dueDate, 'dd MMM yyyy')}</p>
+                                  </div>
+                                </div>
+
+                                <Separator />
+
+                                <div>
+                                  <h4 className="font-medium mb-3">Items</h4>
+                                  <Table>
+                                    <TableHeader>
+                                      <TableRow>
+                                        <TableHead className="pl-0">Description</TableHead>
+                                        <TableHead className="text-right">Qty</TableHead>
+                                        <TableHead className="text-right">Total</TableHead>
+                                      </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                      {selectedInvoice.items.map((item) => (
+                                        <TableRow key={item.id}>
+                                          <TableCell className="pl-0 py-2">
+                                            <span className="font-medium block">{item.description}</span>
+                                            <span className="text-xs text-muted-foreground">@ R {item.unitPrice.toFixed(2)}</span>
+                                          </TableCell>
+                                          <TableCell className="text-right py-2">{item.quantity}</TableCell>
+                                          <TableCell className="text-right py-2">R {item.total.toFixed(2)}</TableCell>
+                                        </TableRow>
+                                      ))}
+                                    </TableBody>
+                                  </Table>
+                                </div>
+
+                                <Separator />
+
+                                <div className="space-y-1.5">
+                                  <div className="flex justify-between text-sm">
+                                    <span className="text-muted-foreground">Subtotal</span>
+                                    <span>R {selectedInvoice.subtotal.toFixed(2)}</span>
+                                  </div>
+                                  <div className="flex justify-between text-sm">
+                                    <span className="text-muted-foreground">VAT (15%)</span>
+                                    <span>R {selectedInvoice.vat.toFixed(2)}</span>
+                                  </div>
+                                  <Separator className="my-2" />
+                                  <div className="flex justify-between font-bold text-lg">
+                                    <span>Total</span>
+                                    <span>R {selectedInvoice.total.toFixed(2)}</span>
+                                  </div>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-3 pt-6">
+                                  <Button variant="outline" className="w-full" onClick={() => handleDownload(selectedInvoice.id)}>
+                                    <Download className="w-4 h-4 mr-2" />
+                                    PDF
+                                  </Button>
+                                  <Button className="w-full" onClick={() => handleSendEmail(selectedInvoice)}>
+                                    <Send className="w-4 h-4 mr-2" />
+                                    Send Email
+                                  </Button>
+                                </div>
+                                
+                                <div className="pt-4">
+                                  <Button variant="secondary" className="w-full bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200">
+                                     <CreditCard className="w-4 h-4 mr-2" />
+                                     Pay with Yoco / PayFast
+                                  </Button>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </SheetContent>
+                      </Sheet>
+
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon" className="h-8 w-8">
+                            <MoreVertical className="w-4 h-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                          <DropdownMenuItem onClick={() => handleSendEmail(inv)}>
+                            <Mail className="w-4 h-4 mr-2" />
+                            Email Customer
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => handleDownload(inv.id)}>
+                            <Printer className="w-4 h-4 mr-2" />
+                            Print Invoice
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem className="text-destructive">
+                            Delete Invoice
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
           </TableBody>
         </Table>
       </div>

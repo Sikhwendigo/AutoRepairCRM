@@ -1,4 +1,4 @@
-import { mockData } from "@/lib/mockData";
+import { useStore } from "@/lib/store";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Calendar as CalendarIcon, Clock, MapPin } from "lucide-react";
@@ -6,13 +6,14 @@ import { Badge } from "@/components/ui/badge";
 import { format, isToday, isTomorrow, addDays } from "date-fns";
 
 export default function Schedule() {
+  const { jobs } = useStore();
   // Group jobs by date (mocking some future dates for visual effect)
   const today = new Date();
   const tomorrow = addDays(today, 1);
   
   // Create a derived list of appointments based on jobs
   // In a real app, appointments might be separate from jobs
-  const appointments = mockData.jobs.slice(0, 8).map((job, i) => {
+  const appointments = jobs.slice(0, 8).map((job, i) => {
      // Fake some times
      const baseDate = i < 3 ? today : i < 6 ? tomorrow : addDays(today, 2);
      baseDate.setHours(8 + i, 0, 0, 0);

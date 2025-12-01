@@ -1,4 +1,4 @@
-import { mockData } from "@/lib/mockData";
+import { useStore } from "@/lib/store";
 import {
   Table,
   TableBody,
@@ -11,12 +11,12 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Search, Plus, AlertCircle } from "lucide-react";
 import { useState } from "react";
-import { Badge } from "@/components/ui/badge";
 
 export default function Inventory() {
+  const { parts, addPart } = useStore();
   const [search, setSearch] = useState("");
   
-  const filteredParts = mockData.parts.filter(p => 
+  const filteredParts = parts.filter(p => 
     p.name.toLowerCase().includes(search.toLowerCase()) ||
     p.sku.toLowerCase().includes(search.toLowerCase())
   );
@@ -25,9 +25,16 @@ export default function Inventory() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-bold tracking-tight">Inventory</h1>
-        <Button>
+        <Button onClick={() => addPart({ 
+           sku: "TEST-123", 
+           name: "New Test Part", 
+           category: "General", 
+           quantity: 100, 
+           price: 50, 
+           supplier: "Test Supplier" 
+        })}>
           <Plus className="w-4 h-4 mr-2" />
-          Add Part
+          Add Part (Demo)
         </Button>
       </div>
 
@@ -56,25 +63,33 @@ export default function Inventory() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filteredParts.map((part) => (
-              <TableRow key={part.id}>
-                <TableCell className="font-mono text-xs font-medium">{part.sku}</TableCell>
-                <TableCell className="font-medium">{part.name}</TableCell>
-                <TableCell>{part.category}</TableCell>
-                <TableCell className="text-muted-foreground text-sm">{part.supplier}</TableCell>
-                <TableCell>
-                  <div className="flex items-center gap-2">
-                    {part.quantity < 10 && (
-                      <AlertCircle className="w-4 h-4 text-destructive" />
-                    )}
-                    <span className={part.quantity < 10 ? "text-destructive font-bold" : ""}>
-                      {part.quantity}
-                    </span>
-                  </div>
+            {parts.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
+                  Inventory is empty.
                 </TableCell>
-                <TableCell className="text-right">R {part.price.toFixed(2)}</TableCell>
               </TableRow>
-            ))}
+            ) : (
+              filteredParts.map((part) => (
+                <TableRow key={part.id}>
+                  <TableCell className="font-mono text-xs font-medium">{part.sku}</TableCell>
+                  <TableCell className="font-medium">{part.name}</TableCell>
+                  <TableCell>{part.category}</TableCell>
+                  <TableCell className="text-muted-foreground text-sm">{part.supplier}</TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-2">
+                      {part.quantity < 10 && (
+                        <AlertCircle className="w-4 h-4 text-destructive" />
+                      )}
+                      <span className={part.quantity < 10 ? "text-destructive font-bold" : ""}>
+                        {part.quantity}
+                      </span>
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-right">R {part.price.toFixed(2)}</TableCell>
+                </TableRow>
+              ))
+            )}
           </TableBody>
         </Table>
       </div>

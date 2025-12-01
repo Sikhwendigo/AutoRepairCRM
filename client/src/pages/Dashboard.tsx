@@ -1,4 +1,4 @@
-import { mockData } from "@/lib/mockData";
+import { useStore } from "@/lib/store";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { 
   BarChart, 
@@ -7,9 +7,7 @@ import {
   YAxis, 
   CartesianGrid, 
   Tooltip, 
-  ResponsiveContainer,
-  LineChart,
-  Line 
+  ResponsiveContainer
 } from "recharts";
 import { 
   DollarSign, 
@@ -19,22 +17,24 @@ import {
 } from "lucide-react";
 
 export default function Dashboard() {
-  const activeJobs = mockData.jobs.filter(j => ['In Progress', 'Waiting Parts'].includes(j.status)).length;
-  const completedToday = mockData.jobs.filter(j => j.status === 'Completed').length;
-  const lowStockParts = mockData.parts.filter(p => p.quantity < 10).length;
-  const totalRevenue = mockData.jobs.reduce((acc, curr) => acc + curr.cost, 0);
+  const { jobs, parts, invoices } = useStore();
+
+  const activeJobs = jobs.filter(j => ['In Progress', 'Waiting Parts'].includes(j.status)).length;
+  const completedToday = jobs.filter(j => j.status === 'Completed').length;
+  const lowStockParts = parts.filter(p => p.quantity < 10).length;
+  const totalRevenue = invoices.reduce((acc, curr) => acc + curr.total, 0);
 
   const revenueData = [
-    { name: 'Mon', total: 1200 },
-    { name: 'Tue', total: 2100 },
-    { name: 'Wed', total: 1800 },
-    { name: 'Thu', total: 2400 },
-    { name: 'Fri', total: 3200 },
-    { name: 'Sat', total: 1500 },
-    { name: 'Sun', total: 800 },
+    { name: 'Mon', total: 0 },
+    { name: 'Tue', total: 0 },
+    { name: 'Wed', total: 0 },
+    { name: 'Thu', total: 0 },
+    { name: 'Fri', total: 0 },
+    { name: 'Sat', total: 0 },
+    { name: 'Sun', total: 0 },
   ];
 
-  const topParts = mockData.parts.slice(0, 5).map(p => ({
+  const topParts = parts.slice(0, 5).map(p => ({
     name: p.name,
     quantity: p.quantity,
   }));
@@ -52,7 +52,7 @@ export default function Dashboard() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">R {totalRevenue.toLocaleString()}</div>
-            <p className="text-xs text-muted-foreground">+20.1% from last month</p>
+            <p className="text-xs text-muted-foreground">Based on invoiced total</p>
           </CardContent>
         </Card>
         
@@ -63,18 +63,18 @@ export default function Dashboard() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{activeJobs}</div>
-            <p className="text-xs text-muted-foreground">4 waiting for parts</p>
+            <p className="text-xs text-muted-foreground">Jobs in progress</p>
           </CardContent>
         </Card>
         
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Completed Today</CardTitle>
+            <CardTitle className="text-sm font-medium">Completed Jobs</CardTitle>
             <CheckCircle2 className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{completedToday}</div>
-            <p className="text-xs text-muted-foreground">Average time: 2.4h</p>
+            <p className="text-xs text-muted-foreground">Ready for collection</p>
           </CardContent>
         </Card>
         
@@ -136,17 +136,21 @@ export default function Dashboard() {
           </CardHeader>
           <CardContent>
              <div className="space-y-4">
-                {topParts.map((part, i) => (
-                  <div key={i} className="flex items-center">
-                    <div className="ml-4 space-y-1 flex-1">
-                      <p className="text-sm font-medium leading-none">{part.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        In Stock
-                      </p>
+                {topParts.length === 0 ? (
+                   <div className="text-sm text-muted-foreground">No parts in inventory.</div>
+                ) : (
+                  topParts.map((part, i) => (
+                    <div key={i} className="flex items-center">
+                      <div className="ml-4 space-y-1 flex-1">
+                        <p className="text-sm font-medium leading-none">{part.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          In Stock
+                        </p>
+                      </div>
+                      <div className="font-bold">{part.quantity}</div>
                     </div>
-                    <div className="font-bold">{part.quantity}</div>
-                  </div>
-                ))}
+                  ))
+                )}
              </div>
           </CardContent>
         </Card>

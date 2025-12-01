@@ -1,4 +1,4 @@
-import { mockData, Job, JobStatus } from "@/lib/mockData";
+import { useStore, Job, JobStatus } from "@/lib/store";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -14,8 +14,10 @@ const columns: { id: JobStatus; title: string; color: string }[] = [
 ];
 
 export default function Jobs() {
+  const { jobs } = useStore();
+
   const getJobsByStatus = (status: JobStatus) => {
-    return mockData.jobs.filter(job => job.status === status);
+    return jobs.filter(job => job.status === status);
   };
 
   return (
@@ -40,9 +42,13 @@ export default function Jobs() {
               
               <ScrollArea className="flex-1 p-4">
                 <div className="space-y-3">
-                  {getJobsByStatus(col.id).map((job) => (
-                    <JobCard key={job.id} job={job} />
-                  ))}
+                  {getJobsByStatus(col.id).length === 0 ? (
+                     <div className="text-center text-sm text-muted-foreground py-8 italic">No jobs</div>
+                  ) : (
+                    getJobsByStatus(col.id).map((job) => (
+                      <JobCard key={job.id} job={job} />
+                    ))
+                  )}
                 </div>
               </ScrollArea>
             </div>
