@@ -167,16 +167,17 @@ export default function Invoices() {
           action: <div className="h-8 w-8 bg-green-500/20 text-green-500 rounded-full flex items-center justify-center"><Check className="w-5 h-5" /></div>,
         });
       } else {
+        const errorData = await res.json();
         toast({
-          title: "Error",
-          description: "Failed to send email",
+          title: "Email Setup Required",
+          description: "Gmail permission needs to be refreshed. Please re-authorize the Gmail connection in your Replit settings.",
           variant: "destructive"
         });
       }
     } catch (error) {
       toast({
-        title: "Error",
-        description: "Failed to send email",
+        title: "Email Setup Required",
+        description: "Gmail permission needs to be refreshed. Please re-authorize the Gmail connection in your Replit settings.",
         variant: "destructive"
       });
     }
