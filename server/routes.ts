@@ -3,54 +3,15 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertCustomerSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertVehicleSchema, insertJobSchema } from "@shared/schema";
 import { addDays } from "date-fns";
-import { AgentMail } from "agentmail";
+import { Resend } from "resend";
 
-// AgentMail integration - see integration setup for more details
-async function getAgentMailClient() {
-  const hostname = process.env.REPLIT_CONNECTORS_HOSTNAME;
-  const xReplitToken = process.env.REPL_IDENTITY 
-    ? 'repl ' + process.env.REPL_IDENTITY 
-    : process.env.WEB_REPL_RENEWAL 
-    ? 'depl ' + process.env.WEB_REPL_RENEWAL 
-    : null;
-
-  if (!xReplitToken || !hostname) {
-    throw new Error('AgentMail not configured properly');
+// Resend email service setup
+function getResendClient() {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) {
+    throw new Error('RESEND_API_KEY environment variable is not set');
   }
-
-  try {
-    const connectionRes = await fetch(
-      'https://' + hostname + '/api/v2/connection?include_secrets=true&connector_names=agentmail',
-      {
-        headers: {
-          'Accept': 'application/json',
-          'X_REPLIT_TOKEN': xReplitToken
-        }
-      }
-    );
-    
-    const connectionData = await connectionRes.json();
-    const agentMailConnection = connectionData.items?.[0];
-
-    if (!agentMailConnection) {
-      throw new Error('AgentMail connector not found');
-    }
-
-    // Extract API key from connection settings
-    const apiKey = agentMailConnection?.settings?.api_key;
-
-    if (!apiKey) {
-      throw new Error('AgentMail API key not available');
-    }
-
-    return new AgentMail({
-      baseUrl: "https://api.agentmail.to",
-      apiKey: apiKey
-    });
-  } catch (e) {
-    console.error('AgentMail client error:', e);
-    throw e;
-  }
+  return new Resend(apiKey);
 }
 
 export async function registerRoutes(
@@ -206,7 +167,7 @@ export async function registerRoutes(
         return;
       }
 
-      const agentmail = await getAgentMailClient();
+      const resend = getResendClient();
 
       // Format invoice data for email
       const subtotalNum = parseFloat(invoice.subtotal);
@@ -305,20 +266,29 @@ export async function registerRoutes(
       console.log("Sending invoice email to:", to);
       
       try {
-        // AgentMail doesn't support direct email sending - it's an inbox management API
-        // For now, we'll return a message indicating the feature requires a different email provider
-        res.json({ 
-          success: false,
-          message: "AgentMail is configured for email management. For sending invoices, please use an SMTP provider or configure Gmail/Resend.",
-          invoiceId: invoice.id
+        const { data, error } = await resend.emails.send({
+          from: "onboarding@resend.dev",
+          to: to,
+          subject: subject,
+          html: htmlContent
         });
+
+        if (error) {
+          console.error("Resend email error:", error);
+          res.status(400).json({ 
+            error: "Failed to send email", 
+            details: error.message || String(error)
+          });
+        } else {
+          console.log("Invoice email sent successfully:", data);
+          res.json({ success: true, messageId: data.id });
+        }
       } catch (error: any) {
         console.error("Email sending error:", error);
         const errorMessage = error?.message || String(error);
         res.status(500).json({ 
           error: "Failed to send email", 
-          details: errorMessage,
-          hint: "AgentMail is an email management tool. Consider using Gmail or Resend for sending invoices."
+          details: errorMessage
         });
       }
     } catch (error) {
