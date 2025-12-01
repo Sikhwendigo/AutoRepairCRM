@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertCustomerSchema, insertInvoiceSchema, insertInvoiceItemSchema } from "@shared/schema";
+import { insertCustomerSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertVehicleSchema } from "@shared/schema";
 import { addDays } from "date-fns";
 
 // Resend integration - see integration setup for more details
@@ -61,6 +61,26 @@ export async function registerRoutes(
       res.json(customer);
     } catch (error) {
       res.status(400).json({ error: "Invalid customer data" });
+    }
+  });
+
+  // Vehicles routes
+  app.get("/api/vehicles", async (req, res) => {
+    try {
+      const vehs = await storage.getVehicles();
+      res.json(vehs);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch vehicles" });
+    }
+  });
+
+  app.post("/api/vehicles", async (req, res) => {
+    try {
+      const parsed = insertVehicleSchema.parse(req.body);
+      const vehicle = await storage.createVehicle(parsed);
+      res.json(vehicle);
+    } catch (error) {
+      res.status(400).json({ error: "Invalid vehicle data" });
     }
   });
 

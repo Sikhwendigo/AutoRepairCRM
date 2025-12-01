@@ -49,6 +49,7 @@ export interface InvoiceItem {
   description: string;
   quantity: number | string;
   unitPrice: number | string;
+  markup?: number | string;
   total: number | string;
 }
 
@@ -76,7 +77,7 @@ interface StoreContextType {
   parts: Part[];
   invoices: Invoice[];
   addCustomer: (customer: Omit<Customer, 'id'>) => Promise<void>;
-  addVehicle: (vehicle: Omit<Vehicle, 'id'>) => void;
+  addVehicle: (vehicle: Omit<Vehicle, 'id'>) => Promise<void>;
   addJob: (job: Omit<Job, 'id'>) => void;
   addInvoice: (invoice: any) => Promise<void>;
   addPart: (part: Omit<Part, 'id'>) => void;
@@ -91,18 +92,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [parts, setParts] = useState<Part[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
 
-  // Load customers and invoices from API on mount
+  // Load customers, vehicles, and invoices from API on mount
   useEffect(() => {
     const loadData = async () => {
       try {
-        const [customersRes, invoicesRes] = await Promise.all([
+        const [customersRes, vehiclesRes, invoicesRes] = await Promise.all([
           fetch('/api/customers'),
+          fetch('/api/vehicles'),
           fetch('/api/invoices')
         ]);
         
         if (customersRes.ok) {
           const data = await customersRes.json();
           setCustomers(data);
+        }
+        
+        if (vehiclesRes.ok) {
+          const data = await vehiclesRes.json();
+          setVehicles(data);
         }
         
         if (invoicesRes.ok) {
@@ -137,13 +144,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const addVehicle = (vehicleData: Omit<Vehicle, 'id'>) => {
-    // TODO: Implement vehicle API
-    const newVehicle: Vehicle = {
-      ...vehicleData,
-      id: Math.random().toString(36).substr(2, 9),
-    };
-    setVehicles(prev => [...prev, newVehicle]);
+  const addVehicle = async (vehicleData: Omit<Vehicle, 'id'>) => {
+    try {
+      const res = await fetch('/api/vehicles', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(vehicleData)
+      });
+      
+      if (res.ok) {
+        const newVehicle = await res.json();
+        setVehicles(prev => [...prev, newVehicle]);
+      } else {
+        throw new Error('Failed to create vehicle');
+      }
+    } catch (error) {
+      console.error('Error creating vehicle:', error);
+      throw error;
+    }
   };
 
   const addJob = (jobData: Omit<Job, 'id'>) => {

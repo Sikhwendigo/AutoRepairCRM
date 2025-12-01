@@ -1,12 +1,17 @@
 import { eq, desc } from "drizzle-orm";
 import { db } from "./db";
-import { customers, invoices, invoiceItems, Customer, InsertCustomer, Invoice, InsertInvoice, InvoiceItem, InsertInvoiceItem } from "@shared/schema";
+import { customers, invoices, invoiceItems, vehicles, Customer, InsertCustomer, Invoice, InsertInvoice, InvoiceItem, InsertInvoiceItem, Vehicle, InsertVehicle } from "@shared/schema";
 
 export interface IStorage {
   // Customers
   getCustomers(): Promise<Customer[]>;
   getCustomer(id: string): Promise<Customer | undefined>;
   createCustomer(customer: InsertCustomer): Promise<Customer>;
+  
+  // Vehicles
+  getVehicles(): Promise<Vehicle[]>;
+  getVehicle(id: string): Promise<Vehicle | undefined>;
+  createVehicle(vehicle: InsertVehicle): Promise<Vehicle>;
   
   // Invoices
   getInvoices(): Promise<(Invoice & { items: InvoiceItem[] })[]>;
@@ -29,6 +34,20 @@ export const storage: IStorage = {
 
   async createCustomer(customer: InsertCustomer) {
     const result = await db.insert(customers).values(customer).returning();
+    return result[0];
+  },
+
+  async getVehicles() {
+    return await db.select().from(vehicles).orderBy(desc(vehicles.createdAt));
+  },
+
+  async getVehicle(id: string) {
+    const result = await db.select().from(vehicles).where(eq(vehicles.id, id)).limit(1);
+    return result[0];
+  },
+
+  async createVehicle(vehicle: InsertVehicle) {
+    const result = await db.insert(vehicles).values(vehicle).returning();
     return result[0];
   },
 
