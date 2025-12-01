@@ -35,12 +35,17 @@ export const storage: IStorage = {
   async getInvoices() {
     const invs = await db.select().from(invoices).orderBy(desc(invoices.createdAt));
     
-    // Fetch items for each invoice
+    // Fetch items and customer for each invoice
     const withItems = await Promise.all(
-      invs.map(async (inv) => ({
-        ...inv,
-        items: await db.select().from(invoiceItems).where(eq(invoiceItems.invoiceId, inv.id)),
-      }))
+      invs.map(async (inv) => {
+        const customer = await db.select().from(customers).where(eq(customers.id, inv.customerId)).limit(1);
+        return {
+          ...inv,
+          customerName: customer[0]?.name || '',
+          customerEmail: customer[0]?.email || '',
+          items: await db.select().from(invoiceItems).where(eq(invoiceItems.invoiceId, inv.id)),
+        };
+      })
     );
     return withItems;
   },
@@ -49,8 +54,14 @@ export const storage: IStorage = {
     const result = await db.select().from(invoices).where(eq(invoices.id, id)).limit(1);
     if (!result[0]) return undefined;
     
+    const customer = await db.select().from(customers).where(eq(customers.id, result[0].customerId)).limit(1);
     const items = await db.select().from(invoiceItems).where(eq(invoiceItems.invoiceId, id));
-    return { ...result[0], items };
+    return { 
+      ...result[0], 
+      customerName: customer[0]?.name || '',
+      customerEmail: customer[0]?.email || '',
+      items 
+    };
   },
 
   async createInvoice(invoice: InsertInvoice, items: InsertInvoiceItem[]) {
