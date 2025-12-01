@@ -3,11 +3,12 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertCustomerSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertVehicleSchema, insertJobSchema } from "@shared/schema";
 import { addDays } from "date-fns";
+import { google } from "googleapis";
 
-// Resend integration - see integration setup for more details
-let connectionSettings: any;
+// Gmail integration - see integration setup for more details
+let gmailConnectionSettings: any;
 
-async function getResendClient() {
+async function getGmailClient() {
   const hostname = process.env.REPLIT_CONNECTORS_HOSTNAME;
   const xReplitToken = process.env.REPL_IDENTITY 
     ? 'repl ' + process.env.REPL_IDENTITY 
@@ -19,8 +20,8 @@ async function getResendClient() {
     throw new Error('X_REPLIT_TOKEN not found for repl/depl');
   }
 
-  connectionSettings = await fetch(
-    'https://' + hostname + '/api/v2/connection?include_secrets=true&connector_names=resend',
+  gmailConnectionSettings = await fetch(
+    'https://' + hostname + '/api/v2/connection?include_secrets=true&connector_names=google-mail',
     {
       headers: {
         'Accept': 'application/json',
@@ -29,15 +30,22 @@ async function getResendClient() {
     }
   ).then(res => res.json()).then(data => data.items?.[0]);
 
-  if (!connectionSettings || !connectionSettings.settings.api_key) {
-    throw new Error('Resend not connected');
+  if (!gmailConnectionSettings) {
+    throw new Error('Gmail not connected');
   }
 
-  const { Resend } = await import('resend');
-  return {
-    client: new Resend(connectionSettings.settings.api_key),
-    fromEmail: connectionSettings.settings.from_email
-  };
+  const accessToken = gmailConnectionSettings?.settings?.access_token || gmailConnectionSettings.settings?.oauth?.credentials?.access_token;
+
+  if (!accessToken) {
+    throw new Error('Gmail access token not found');
+  }
+
+  const oauth2Client = new google.auth.OAuth2();
+  oauth2Client.setCredentials({
+    access_token: accessToken
+  });
+
+  return google.gmail({ version: 'v1', auth: oauth2Client });
 }
 
 export async function registerRoutes(
@@ -193,7 +201,7 @@ export async function registerRoutes(
         return;
       }
 
-      const { client, fromEmail } = await getResendClient();
+      const gmail = await getGmailClient();
 
       // Format invoice data for email
       const subtotalNum = parseFloat(invoice.subtotal);
@@ -220,20 +228,22 @@ export async function registerRoutes(
               body { font-family: Arial, sans-serif; color: #333; }
               .container { max-width: 600px; margin: 0 auto; padding: 20px; }
               .header { border-bottom: 2px solid #1f2937; padding-bottom: 20px; margin-bottom: 20px; }
-              .invoice-number { font-size: 24px; font-weight: bold; margin-bottom: 10px; }
+              .invoice-number { font-size: 24px; font-weight: bold; margin-bottom: 10px; color: #c41e3a; }
               .customer-info { margin-bottom: 20px; }
               .label { color: #666; font-size: 12px; text-transform: uppercase; }
               table { width: 100%; border-collapse: collapse; margin: 20px 0; }
-              th { background-color: #f3f4f6; padding: 10px; text-align: left; font-weight: bold; }
+              th { background-color: #1a1a1a; color: #ffffff; padding: 10px; text-align: left; font-weight: bold; }
               .totals { width: 50%; margin-left: auto; }
               .totals-row { display: flex; justify-content: space-between; padding: 8px 0; }
-              .total { font-weight: bold; border-top: 2px solid #1f2937; padding-top: 10px; font-size: 18px; }
+              .total { font-weight: bold; border-top: 2px solid #c41e3a; padding-top: 10px; font-size: 18px; color: #c41e3a; }
               .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #e5e7eb; color: #666; font-size: 12px; }
+              .brand { color: #c41e3a; font-weight: bold; }
             </style>
           </head>
           <body>
             <div class="container">
               <div class="header">
+                <div class="brand" style="font-size: 18px; margin-bottom: 10px;">STOCK. AUTOMOTIVE</div>
                 <div class="invoice-number">Invoice ${invoice.invoiceNumber}</div>
                 <div class="label">Date: ${new Date(invoice.date).toLocaleDateString()}</div>
               </div>
@@ -284,23 +294,37 @@ export async function registerRoutes(
         </html>
       `;
 
-      console.log("Sending email from:", fromEmail, "to:", customer.email);
+      // Prepare email message for Gmail API
+      const to = customer.email;
+      const subject = `Invoice ${invoice.invoiceNumber} - STOCK. AUTOMOTIVE`;
       
-      const response = await client.emails.send({
-        from: fromEmail,
-        to: customer.email,
-        subject: `Invoice ${invoice.invoiceNumber}`,
-        html: htmlContent,
+      // Get the authenticated user's email
+      const profile = await gmail.users.getProfile({ userId: 'me' });
+      const fromEmail = profile.data.emailAddress;
+
+      const message = [
+        `From: ${fromEmail}`,
+        `To: ${to}`,
+        `Subject: ${subject}`,
+        'Content-Type: text/html; charset=utf-8',
+        '',
+        htmlContent
+      ].join('\r\n');
+
+      const encodedMessage = Buffer.from(message).toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
+
+      console.log("Sending email from:", fromEmail, "to:", to);
+      
+      const response = await gmail.users.messages.send({
+        userId: 'me',
+        requestBody: {
+          raw: encodedMessage
+        }
       });
 
-      console.log("Resend response:", response);
+      console.log("Gmail send response:", response.data);
       
-      if (response.error) {
-        console.error("Resend error:", response.error);
-        return res.status(500).json({ error: "Failed to send email", resendError: response.error });
-      }
-
-      res.json({ success: true, messageId: response.data?.id });
+      res.json({ success: true, messageId: response.data.id });
     } catch (error) {
       console.error("Email sending error:", error);
       res.status(500).json({ error: "Failed to send email", details: error instanceof Error ? error.message : String(error) });
