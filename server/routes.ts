@@ -226,6 +226,8 @@ export async function registerRoutes(
         </html>
       `;
 
+      console.log("Sending email from:", fromEmail, "to:", customer.email);
+      
       const response = await client.emails.send({
         from: fromEmail,
         to: customer.email,
@@ -233,10 +235,17 @@ export async function registerRoutes(
         html: htmlContent,
       });
 
+      console.log("Resend response:", response);
+      
+      if (response.error) {
+        console.error("Resend error:", response.error);
+        return res.status(500).json({ error: "Failed to send email", resendError: response.error });
+      }
+
       res.json({ success: true, messageId: response.data?.id });
     } catch (error) {
       console.error("Email sending error:", error);
-      res.status(500).json({ error: "Failed to send email" });
+      res.status(500).json({ error: "Failed to send email", details: error instanceof Error ? error.message : String(error) });
     }
   });
 
