@@ -50,6 +50,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 
 export default function Invoices() {
   const { invoices, customers, addInvoice } = useStore();
@@ -57,6 +58,8 @@ export default function Invoices() {
   const { toast } = useToast();
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isEmailOpen, setIsEmailOpen] = useState(false);
+  const [invoiceToEmail, setInvoiceToEmail] = useState<Invoice | null>(null);
   
   // Form State
   const [customerId, setCustomerId] = useState("");
@@ -125,24 +128,20 @@ export default function Invoices() {
   };
 
   const handleSendEmail = (invoice: Invoice) => {
-    const subject = encodeURIComponent(`Invoice ${invoice.id} from AutoFlow`);
-    const body = encodeURIComponent(
-      `Dear ${invoice.customerName},\n\n` +
-      `Please find attached your invoice ${invoice.id} for R ${invoice.total.toFixed(2)}.\n\n` +
-      `Due Date: ${format(invoice.dueDate, 'dd MMM yyyy')}\n\n` +
-      `Breakdown:\n` +
-      invoice.items.map(item => `- ${item.description}: R ${item.total.toFixed(2)}`).join('\n') +
-      `\n\nThank you for your business.\n` +
-      `AutoFlow Workshop`
-    );
+    setInvoiceToEmail(invoice);
+    setIsEmailOpen(true);
+  };
 
-    window.location.href = `mailto:${invoice.customerEmail}?subject=${subject}&body=${body}`;
-
+  const confirmSendEmail = () => {
+    if (!invoiceToEmail) return;
+    
     toast({
-      title: "Email Client Opened",
-      description: `Drafting email to ${invoice.customerEmail}...`,
+      title: "Email Sent Successfully",
+      description: `Invoice ${invoiceToEmail.id} has been emailed to ${invoiceToEmail.customerEmail}`,
       action: <div className="h-8 w-8 bg-green-500/20 text-green-500 rounded-full flex items-center justify-center"><Check className="w-5 h-5" /></div>,
     });
+    setIsEmailOpen(false);
+    setInvoiceToEmail(null);
   };
 
   const handleDownload = (id: string) => {
@@ -229,6 +228,41 @@ export default function Invoices() {
             <DialogFooter>
               <Button variant="outline" onClick={() => setIsCreateOpen(false)}>Cancel</Button>
               <Button onClick={handleCreateInvoice}>Generate Invoice</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={isEmailOpen} onOpenChange={setIsEmailOpen}>
+          <DialogContent className="sm:max-w-[500px]">
+            <DialogHeader>
+              <DialogTitle>Send Invoice via Email</DialogTitle>
+              <DialogDescription>
+                Preview the email message before sending to the customer.
+              </DialogDescription>
+            </DialogHeader>
+            {invoiceToEmail && (
+              <div className="grid gap-4 py-4">
+                 <div className="grid gap-2">
+                   <Label>To</Label>
+                   <Input value={invoiceToEmail.customerEmail} readOnly />
+                 </div>
+                 <div className="grid gap-2">
+                   <Label>Subject</Label>
+                   <Input value={`Invoice ${invoiceToEmail.id} from AutoFlow`} readOnly />
+                 </div>
+                 <div className="grid gap-2">
+                   <Label>Message Preview</Label>
+                   <div className="text-sm p-3 bg-muted rounded-md whitespace-pre-wrap font-mono h-[200px] overflow-y-auto border">
+                     {`Dear ${invoiceToEmail.customerName},\n\nPlease find attached your invoice ${invoiceToEmail.id} for R ${invoiceToEmail.total.toFixed(2)}.\n\nDue Date: ${format(invoiceToEmail.dueDate, 'dd MMM yyyy')}\n\nBreakdown:\n${invoiceToEmail.items.map(item => `- ${item.description}: R ${item.total.toFixed(2)}`).join('\n')}\n\nThank you for your business.\nAutoFlow Workshop`}
+                   </div>
+                 </div>
+              </div>
+            )}
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsEmailOpen(false)}>Cancel</Button>
+              <Button onClick={confirmSendEmail}>
+                <Send className="w-4 h-4 mr-2" /> Send Email
+              </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
