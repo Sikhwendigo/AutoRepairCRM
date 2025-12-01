@@ -1,16 +1,228 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { insertCustomerSchema, insertInvoiceSchema, insertInvoiceItemSchema } from "@shared/schema";
+import { addDays } from "date-fns";
+
+// Resend integration - see integration setup for more details
+let connectionSettings: any;
+
+async function getResendClient() {
+  const hostname = process.env.REPLIT_CONNECTORS_HOSTNAME;
+  const xReplitToken = process.env.REPL_IDENTITY 
+    ? 'repl ' + process.env.REPL_IDENTITY 
+    : process.env.WEB_REPL_RENEWAL 
+    ? 'depl ' + process.env.WEB_REPL_RENEWAL 
+    : null;
+
+  if (!xReplitToken) {
+    throw new Error('X_REPLIT_TOKEN not found for repl/depl');
+  }
+
+  connectionSettings = await fetch(
+    'https://' + hostname + '/api/v2/connection?include_secrets=true&connector_names=resend',
+    {
+      headers: {
+        'Accept': 'application/json',
+        'X_REPLIT_TOKEN': xReplitToken
+      }
+    }
+  ).then(res => res.json()).then(data => data.items?.[0]);
+
+  if (!connectionSettings || !connectionSettings.settings.api_key) {
+    throw new Error('Resend not connected');
+  }
+
+  const { Resend } = await import('resend');
+  return {
+    client: new Resend(connectionSettings.settings.api_key),
+    fromEmail: connectionSettings.settings.from_email
+  };
+}
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  // Customers routes
+  app.get("/api/customers", async (req, res) => {
+    try {
+      const customers = await storage.getCustomers();
+      res.json(customers);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch customers" });
+    }
+  });
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+  app.post("/api/customers", async (req, res) => {
+    try {
+      const parsed = insertCustomerSchema.parse(req.body);
+      const customer = await storage.createCustomer(parsed);
+      res.json(customer);
+    } catch (error) {
+      res.status(400).json({ error: "Invalid customer data" });
+    }
+  });
+
+  // Invoices routes
+  app.get("/api/invoices", async (req, res) => {
+    try {
+      const invoices = await storage.getInvoices();
+      res.json(invoices);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch invoices" });
+    }
+  });
+
+  app.get("/api/invoices/:id", async (req, res) => {
+    try {
+      const invoice = await storage.getInvoice(req.params.id);
+      if (!invoice) {
+        res.status(404).json({ error: "Invoice not found" });
+        return;
+      }
+      res.json(invoice);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch invoice" });
+    }
+  });
+
+  app.post("/api/invoices", async (req, res) => {
+    try {
+      const { items, ...invoiceData } = req.body;
+      
+      // Validate invoice data
+      const invoiceParsed = insertInvoiceSchema.parse(invoiceData);
+      
+      // Validate items
+      const itemsParsed = (items || []).map((item: any) => insertInvoiceItemSchema.parse(item));
+      
+      const invoice = await storage.createInvoice(invoiceParsed, itemsParsed);
+      res.json(invoice);
+    } catch (error) {
+      res.status(400).json({ error: "Invalid invoice data" });
+    }
+  });
+
+  // Send invoice email
+  app.post("/api/invoices/:id/send-email", async (req, res) => {
+    try {
+      const invoice = await storage.getInvoice(req.params.id);
+      if (!invoice) {
+        res.status(404).json({ error: "Invoice not found" });
+        return;
+      }
+
+      const customer = await storage.getCustomer(invoice.customerId);
+      if (!customer) {
+        res.status(404).json({ error: "Customer not found" });
+        return;
+      }
+
+      const { client, fromEmail } = await getResendClient();
+
+      // Format invoice data for email
+      const subtotalNum = parseFloat(invoice.subtotal);
+      const vatNum = parseFloat(invoice.vat);
+      const totalNum = parseFloat(invoice.total);
+
+      const itemsHtml = invoice.items
+        .map(item => `
+          <tr>
+            <td style="padding: 8px; border-bottom: 1px solid #e5e7eb;">${item.description}</td>
+            <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">${parseFloat(item.quantity)}</td>
+            <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">R ${parseFloat(item.unitPrice).toFixed(2)}</td>
+            <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">R ${parseFloat(item.total).toFixed(2)}</td>
+          </tr>
+        `)
+        .join('');
+
+      const htmlContent = `
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <meta charset="utf-8">
+            <style>
+              body { font-family: Arial, sans-serif; color: #333; }
+              .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+              .header { border-bottom: 2px solid #1f2937; padding-bottom: 20px; margin-bottom: 20px; }
+              .invoice-number { font-size: 24px; font-weight: bold; margin-bottom: 10px; }
+              .customer-info { margin-bottom: 20px; }
+              .label { color: #666; font-size: 12px; text-transform: uppercase; }
+              table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+              th { background-color: #f3f4f6; padding: 10px; text-align: left; font-weight: bold; }
+              .totals { width: 50%; margin-left: auto; }
+              .totals-row { display: flex; justify-content: space-between; padding: 8px 0; }
+              .total { font-weight: bold; border-top: 2px solid #1f2937; padding-top: 10px; font-size: 18px; }
+              .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #e5e7eb; color: #666; font-size: 12px; }
+            </style>
+          </head>
+          <body>
+            <div class="container">
+              <div class="header">
+                <div class="invoice-number">Invoice ${invoice.invoiceNumber}</div>
+                <div class="label">Date: ${new Date(invoice.date).toLocaleDateString()}</div>
+              </div>
+              
+              <div class="customer-info">
+                <div class="label">Bill To:</div>
+                <div>${customer.name}</div>
+                <div>${customer.email}</div>
+                <div>${customer.phone}</div>
+              </div>
+
+              <table>
+                <thead>
+                  <tr>
+                    <th>Description</th>
+                    <th style="text-align: right;">Qty</th>
+                    <th style="text-align: right;">Unit Price</th>
+                    <th style="text-align: right;">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${itemsHtml}
+                </tbody>
+              </table>
+
+              <div class="totals">
+                <div class="totals-row">
+                  <span>Subtotal:</span>
+                  <span>R ${subtotalNum.toFixed(2)}</span>
+                </div>
+                <div class="totals-row">
+                  <span>VAT (15%):</span>
+                  <span>R ${vatNum.toFixed(2)}</span>
+                </div>
+                <div class="totals-row total">
+                  <span>Total Due:</span>
+                  <span>R ${totalNum.toFixed(2)}</span>
+                </div>
+              </div>
+
+              <div class="footer">
+                <p><strong>Payment Terms:</strong> Net 14 days from invoice date</p>
+                <p><strong>Due Date:</strong> ${new Date(invoice.dueDate).toLocaleDateString()}</p>
+                <p>Thank you for your business!</p>
+              </div>
+            </div>
+          </body>
+        </html>
+      `;
+
+      const response = await client.emails.send({
+        from: fromEmail,
+        to: customer.email,
+        subject: `Invoice ${invoice.invoiceNumber}`,
+        html: htmlContent,
+      });
+
+      res.json({ success: true, messageId: response.data?.id });
+    } catch (error) {
+      console.error("Email sending error:", error);
+      res.status(500).json({ error: "Failed to send email" });
+    }
+  });
 
   return httpServer;
 }

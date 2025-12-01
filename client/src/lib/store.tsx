@@ -1,5 +1,4 @@
-import React, { createContext, useContext, useState, ReactNode } from 'react';
-import { faker } from '@faker-js/faker';
+import React, { createContext, useContext, useState, ReactNode, useEffect } from 'react';
 
 // Types
 export type JobStatus = 'Booked' | 'In Progress' | 'Waiting Parts' | 'Completed' | 'Collected';
@@ -9,7 +8,7 @@ export interface Customer {
   name: string;
   email: string;
   phone: string;
-  vehicles: Vehicle[];
+  createdAt?: string;
 }
 
 export interface Vehicle {
@@ -48,24 +47,26 @@ export interface Part {
 export interface InvoiceItem {
   id: string;
   description: string;
-  quantity: number;
-  unitPrice: number;
-  total: number;
+  quantity: number | string;
+  unitPrice: number | string;
+  total: number | string;
 }
 
 export interface Invoice {
   id: string;
+  invoiceNumber?: string;
   jobId?: string;
   customerId: string;
-  customerName: string;
-  customerEmail: string;
+  customerName?: string;
+  customerEmail?: string;
   status: 'Paid' | 'Unpaid' | 'Overdue';
-  date: Date;
-  dueDate: Date;
+  date: Date | string;
+  dueDate: Date | string;
   items: InvoiceItem[];
-  subtotal: number;
-  vat: number;
-  total: number;
+  subtotal: number | string;
+  vat: number | string;
+  total: number | string;
+  createdAt?: string;
 }
 
 interface StoreContextType {
@@ -74,67 +75,116 @@ interface StoreContextType {
   jobs: Job[];
   parts: Part[];
   invoices: Invoice[];
-  addCustomer: (customer: Omit<Customer, 'id' | 'vehicles'>) => void;
+  addCustomer: (customer: Omit<Customer, 'id'>) => Promise<void>;
   addVehicle: (vehicle: Omit<Vehicle, 'id'>) => void;
   addJob: (job: Omit<Job, 'id'>) => void;
-  addInvoice: (invoice: Omit<Invoice, 'id'>) => void;
+  addInvoice: (invoice: any) => Promise<void>;
   addPart: (part: Omit<Part, 'id'>) => void;
 }
 
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  // Start with empty or minimal data as requested
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [parts, setParts] = useState<Part[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
 
-  const addCustomer = (customerData: Omit<Customer, 'id' | 'vehicles'>) => {
-    const newCustomer: Customer = {
-      ...customerData,
-      id: faker.string.uuid(),
-      vehicles: [],
+  // Load customers and invoices from API on mount
+  useEffect(() => {
+    const loadData = async () => {
+      try {
+        const [customersRes, invoicesRes] = await Promise.all([
+          fetch('/api/customers'),
+          fetch('/api/invoices')
+        ]);
+        
+        if (customersRes.ok) {
+          const data = await customersRes.json();
+          setCustomers(data);
+        }
+        
+        if (invoicesRes.ok) {
+          const data = await invoicesRes.json();
+          setInvoices(data);
+        }
+      } catch (error) {
+        console.error('Failed to load data:', error);
+      }
     };
-    setCustomers(prev => [...prev, newCustomer]);
+    
+    loadData();
+  }, []);
+
+  const addCustomer = async (customerData: Omit<Customer, 'id'>) => {
+    try {
+      const res = await fetch('/api/customers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(customerData)
+      });
+      
+      if (res.ok) {
+        const newCustomer = await res.json();
+        setCustomers(prev => [...prev, newCustomer]);
+      } else {
+        throw new Error('Failed to create customer');
+      }
+    } catch (error) {
+      console.error('Error creating customer:', error);
+      throw error;
+    }
   };
 
   const addVehicle = (vehicleData: Omit<Vehicle, 'id'>) => {
+    // TODO: Implement vehicle API
     const newVehicle: Vehicle = {
       ...vehicleData,
-      id: faker.string.uuid(),
+      id: Math.random().toString(36).substr(2, 9),
     };
     setVehicles(prev => [...prev, newVehicle]);
-    
-    // Also update the customer's vehicle list
-    setCustomers(prev => prev.map(c => 
-      c.id === vehicleData.customerId 
-        ? { ...c, vehicles: [...c.vehicles, newVehicle] }
-        : c
-    ));
   };
 
   const addJob = (jobData: Omit<Job, 'id'>) => {
+    // TODO: Implement job API
     const newJob: Job = {
       ...jobData,
-      id: faker.string.uuid(),
+      id: Math.random().toString(36).substr(2, 9),
     };
     setJobs(prev => [...prev, newJob]);
   };
 
-  const addInvoice = (invoiceData: Omit<Invoice, 'id'>) => {
-    const newInvoice: Invoice = {
-      ...invoiceData,
-      id: `INV-${2024000 + invoices.length + 1}`,
-    };
-    setInvoices(prev => [newInvoice, ...prev]);
+  const addInvoice = async (invoiceData: any) => {
+    try {
+      const res = await fetch('/api/invoices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(invoiceData)
+      });
+      
+      if (res.ok) {
+        const newInvoice = await res.json();
+        // Reload invoices to get the full data with items
+        const invRes = await fetch('/api/invoices');
+        if (invRes.ok) {
+          const data = await invRes.json();
+          setInvoices(data);
+        }
+      } else {
+        throw new Error('Failed to create invoice');
+      }
+    } catch (error) {
+      console.error('Error creating invoice:', error);
+      throw error;
+    }
   };
 
   const addPart = (partData: Omit<Part, 'id'>) => {
+    // TODO: Implement part API
     const newPart: Part = {
       ...partData,
-      id: faker.string.uuid(),
+      id: Math.random().toString(36).substr(2, 9),
     };
     setParts(prev => [...prev, newPart]);
   };

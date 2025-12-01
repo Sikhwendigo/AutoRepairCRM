@@ -40,17 +40,25 @@ export default function Customers() {
     c.phone.includes(search)
   );
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    addCustomer({ name, email, phone });
-    setIsOpen(false);
-    setName("");
-    setEmail("");
-    setPhone("");
-    toast({
-      title: "Customer Added",
-      description: `${name} has been added to the database.`,
-    });
+    try {
+      await addCustomer({ name, email, phone });
+      setIsOpen(false);
+      setName("");
+      setEmail("");
+      setPhone("");
+      toast({
+        title: "Customer Added",
+        description: `${name} has been added to the database.`,
+      });
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to add customer",
+        variant: "destructive"
+      });
+    }
   };
 
   return (
@@ -135,17 +143,7 @@ export default function Customers() {
                     </div>
                   </TableCell>
                   <TableCell>
-                    <div className="flex flex-wrap gap-1">
-                      {customer.vehicles.length === 0 ? (
-                        <span className="text-xs text-muted-foreground italic">No vehicles</span>
-                      ) : (
-                        customer.vehicles.map(v => (
-                          <span key={v.id} className="inline-flex items-center px-2 py-1 rounded-md bg-muted text-xs font-medium">
-                            {v.make} {v.model}
-                          </span>
-                        ))
-                      )}
-                    </div>
+                    <span className="text-xs text-muted-foreground italic">No vehicles</span>
                   </TableCell>
                   <TableCell className="text-right">
                     <Button variant="ghost" size="sm">View</Button>

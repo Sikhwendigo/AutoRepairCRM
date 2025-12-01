@@ -67,10 +67,11 @@ export default function Invoices() {
     { description: "", quantity: 1, unitPrice: 0 }
   ]);
 
-  const filteredInvoices = invoices.filter(inv => 
-    inv.customerName.toLowerCase().includes(search.toLowerCase()) ||
-    inv.id.toLowerCase().includes(search.toLowerCase())
-  );
+  const filteredInvoices = invoices.filter(inv => {
+    const custName = inv.customerName || '';
+    return custName.toLowerCase().includes(search.toLowerCase()) ||
+      inv.id.toLowerCase().includes(search.toLowerCase());
+  });
 
   const handleAddItem = () => {
     setItems([...items, { description: "", quantity: 1, unitPrice: 0 }]);
@@ -86,7 +87,7 @@ export default function Invoices() {
     setItems(items.filter((_, i) => i !== index));
   };
 
-  const handleCreateInvoice = () => {
+  const handleCreateInvoice = async () => {
     if (!customerId) {
       toast({ title: "Error", description: "Please select a customer", variant: "destructive" });
       return;
@@ -96,35 +97,39 @@ export default function Invoices() {
     if (!customer) return;
 
     const invoiceItems = items.map(item => ({
-      ...item,
-      id: Math.random().toString(36).substr(2, 9),
-      total: item.quantity * item.unitPrice,
+      description: item.description,
+      quantity: parseFloat(item.quantity as any),
+      unitPrice: parseFloat(item.unitPrice as any),
+      total: (parseFloat(item.quantity as any) * parseFloat(item.unitPrice as any)).toString(),
     }));
 
-    const subtotal = invoiceItems.reduce((sum, item) => sum + item.total, 0);
+    const subtotal = invoiceItems.reduce((sum, item) => sum + parseFloat(item.total as any), 0);
     const vat = subtotal * 0.15;
     const total = subtotal + vat;
     const date = new Date();
     const dueDate = new Date();
     dueDate.setDate(date.getDate() + 14);
 
-    addInvoice({
-      customerId: customer.id,
-      customerName: customer.name,
-      customerEmail: customer.email,
-      status: "Unpaid",
-      date,
-      dueDate,
-      items: invoiceItems,
-      subtotal,
-      vat,
-      total,
-    });
+    try {
+      await addInvoice({
+        customerId: customer.id,
+        invoiceNumber: `INV-${Date.now()}`,
+        status: "Unpaid",
+        date: date.toISOString(),
+        dueDate: dueDate.toISOString(),
+        items: invoiceItems,
+        subtotal: subtotal.toString(),
+        vat: vat.toString(),
+        total: total.toString(),
+      });
 
-    setIsCreateOpen(false);
-    setCustomerId("");
-    setItems([{ description: "", quantity: 1, unitPrice: 0 }]);
-    toast({ title: "Invoice Created", description: "New invoice generated successfully." });
+      setIsCreateOpen(false);
+      setCustomerId("");
+      setItems([{ description: "", quantity: 1, unitPrice: 0 }]);
+      toast({ title: "Invoice Created", description: "New invoice generated successfully." });
+    } catch (error) {
+      toast({ title: "Error", description: "Failed to create invoice", variant: "destructive" });
+    }
   };
 
   const handleSendEmail = (invoice: Invoice) => {
@@ -132,14 +137,35 @@ export default function Invoices() {
     setIsEmailOpen(true);
   };
 
-  const confirmSendEmail = () => {
+  const confirmSendEmail = async () => {
     if (!invoiceToEmail) return;
     
-    toast({
-      title: "Email Sent Successfully",
-      description: `Invoice ${invoiceToEmail.id} has been emailed to ${invoiceToEmail.customerEmail}`,
-      action: <div className="h-8 w-8 bg-green-500/20 text-green-500 rounded-full flex items-center justify-center"><Check className="w-5 h-5" /></div>,
-    });
+    try {
+      const res = await fetch(`/api/invoices/${invoiceToEmail.id}/send-email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      
+      if (res.ok) {
+        toast({
+          title: "Email Sent Successfully",
+          description: `Invoice ${invoiceToEmail.invoiceNumber || invoiceToEmail.id} has been emailed to ${invoiceToEmail.customerEmail}`,
+          action: <div className="h-8 w-8 bg-green-500/20 text-green-500 rounded-full flex items-center justify-center"><Check className="w-5 h-5" /></div>,
+        });
+      } else {
+        toast({
+          title: "Error",
+          description: "Failed to send email",
+          variant: "destructive"
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to send email",
+        variant: "destructive"
+      });
+    }
     setIsEmailOpen(false);
     setInvoiceToEmail(null);
   };
@@ -253,7 +279,7 @@ export default function Invoices() {
                  <div className="grid gap-2">
                    <Label>Message Preview</Label>
                    <div className="text-sm p-3 bg-muted rounded-md whitespace-pre-wrap font-mono h-[200px] overflow-y-auto border">
-                     {`Dear ${invoiceToEmail.customerName},\n\nPlease find attached your invoice ${invoiceToEmail.id} for R ${invoiceToEmail.total.toFixed(2)}.\n\nDue Date: ${format(invoiceToEmail.dueDate, 'dd MMM yyyy')}\n\nBreakdown:\n${invoiceToEmail.items.map(item => `- ${item.description}: R ${item.total.toFixed(2)}`).join('\n')}\n\nThank you for your business.\nAutoFlow Workshop`}
+                     {`Dear ${invoiceToEmail.customerName || 'Customer'},\n\nPlease find attached your invoice ${invoiceToEmail.id} for R ${parseFloat(invoiceToEmail.total as any).toFixed(2)}.\n\nDue Date: ${format(invoiceToEmail.dueDate, 'dd MMM yyyy')}\n\nBreakdown:\n${invoiceToEmail.items.map(item => `- ${item.description}: R ${parseFloat(item.total as any).toFixed(2)}`).join('\n')}\n\nThank you for your business.\nAutoFlow Workshop`}
                    </div>
                  </div>
               </div>
@@ -317,7 +343,7 @@ export default function Invoices() {
                       {inv.status}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-right font-mono">R {inv.total.toFixed(2)}</TableCell>
+                  <TableCell className="text-right font-mono">R {parseFloat(inv.total as any).toFixed(2)}</TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-2">
                       <Tooltip>
@@ -382,10 +408,10 @@ export default function Invoices() {
                                         <TableRow key={item.id}>
                                           <TableCell className="pl-0 py-2">
                                             <span className="font-medium block">{item.description}</span>
-                                            <span className="text-xs text-muted-foreground">@ R {item.unitPrice.toFixed(2)}</span>
+                                            <span className="text-xs text-muted-foreground">@ R {parseFloat(item.unitPrice as any).toFixed(2)}</span>
                                           </TableCell>
                                           <TableCell className="text-right py-2">{item.quantity}</TableCell>
-                                          <TableCell className="text-right py-2">R {item.total.toFixed(2)}</TableCell>
+                                          <TableCell className="text-right py-2">R {parseFloat(item.total as any).toFixed(2)}</TableCell>
                                         </TableRow>
                                       ))}
                                     </TableBody>
@@ -397,16 +423,16 @@ export default function Invoices() {
                                 <div className="space-y-1.5">
                                   <div className="flex justify-between text-sm">
                                     <span className="text-muted-foreground">Subtotal</span>
-                                    <span>R {selectedInvoice.subtotal.toFixed(2)}</span>
+                                    <span>R {parseFloat(selectedInvoice.subtotal as any).toFixed(2)}</span>
                                   </div>
                                   <div className="flex justify-between text-sm">
                                     <span className="text-muted-foreground">VAT (15%)</span>
-                                    <span>R {selectedInvoice.vat.toFixed(2)}</span>
+                                    <span>R {parseFloat(selectedInvoice.vat as any).toFixed(2)}</span>
                                   </div>
                                   <Separator className="my-2" />
                                   <div className="flex justify-between font-bold text-lg">
                                     <span>Total</span>
-                                    <span>R {selectedInvoice.total.toFixed(2)}</span>
+                                    <span>R {parseFloat(selectedInvoice.total as any).toFixed(2)}</span>
                                   </div>
                                 </div>
 

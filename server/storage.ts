@@ -1,38 +1,76 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { eq, desc } from "drizzle-orm";
+import { db } from "./db";
+import { customers, invoices, invoiceItems, Customer, InsertCustomer, Invoice, InsertInvoice, InvoiceItem, InsertInvoiceItem } from "@shared/schema";
 
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  // Customers
+  getCustomers(): Promise<Customer[]>;
+  getCustomer(id: string): Promise<Customer | undefined>;
+  createCustomer(customer: InsertCustomer): Promise<Customer>;
+  
+  // Invoices
+  getInvoices(): Promise<(Invoice & { items: InvoiceItem[] })[]>;
+  getInvoice(id: string): Promise<(Invoice & { items: InvoiceItem[] }) | undefined>;
+  createInvoice(invoice: InsertInvoice, items: InsertInvoiceItem[]): Promise<Invoice>;
+  
+  // Invoice Items
+  getInvoiceItems(invoiceId: string): Promise<InvoiceItem[]>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
+export const storage: IStorage = {
+  async getCustomers() {
+    return await db.select().from(customers);
+  },
 
-  constructor() {
-    this.users = new Map();
-  }
+  async getCustomer(id: string) {
+    const result = await db.select().from(customers).where(eq(customers.id, id)).limit(1);
+    return result[0];
+  },
 
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
-  }
+  async createCustomer(customer: InsertCustomer) {
+    const result = await db.insert(customers).values(customer).returning();
+    return result[0];
+  },
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
+  async getInvoices() {
+    const invs = await db.select().from(invoices).orderBy(desc(invoices.createdAt));
+    
+    // Fetch items for each invoice
+    const withItems = await Promise.all(
+      invs.map(async (inv) => ({
+        ...inv,
+        items: await db.select().from(invoiceItems).where(eq(invoiceItems.invoiceId, inv.id)),
+      }))
     );
-  }
+    return withItems;
+  },
 
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
-  }
-}
+  async getInvoice(id: string) {
+    const result = await db.select().from(invoices).where(eq(invoices.id, id)).limit(1);
+    if (!result[0]) return undefined;
+    
+    const items = await db.select().from(invoiceItems).where(eq(invoiceItems.invoiceId, id));
+    return { ...result[0], items };
+  },
 
-export const storage = new MemStorage();
+  async createInvoice(invoice: InsertInvoice, items: InsertInvoiceItem[]) {
+    // Insert invoice
+    const invResult = await db.insert(invoices).values(invoice).returning();
+    const newInvoice = invResult[0];
+    
+    // Insert items with correct invoiceId
+    if (items.length > 0) {
+      const itemsWithInvoiceId = items.map(item => ({
+        ...item,
+        invoiceId: newInvoice.id,
+      }));
+      await db.insert(invoiceItems).values(itemsWithInvoiceId);
+    }
+    
+    return newInvoice;
+  },
+
+  async getInvoiceItems(invoiceId: string) {
+    return await db.select().from(invoiceItems).where(eq(invoiceItems.invoiceId, invoiceId));
+  },
+};
