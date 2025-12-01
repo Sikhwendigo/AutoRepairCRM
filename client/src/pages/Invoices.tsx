@@ -250,12 +250,16 @@ export default function Invoices() {
                         />
                       </div>
                       <div className="col-span-3">
-                        <Input 
-                          type="number" 
-                          placeholder="Price" 
-                          value={item.unitPrice} 
-                          onChange={e => handleItemChange(index, 'unitPrice', parseFloat(e.target.value))} 
-                        />
+                        <div className="relative">
+                          <span className="absolute left-3 top-1/2 transform -translate-y-1/2 text-sm font-semibold text-muted-foreground">R</span>
+                          <Input 
+                            type="number" 
+                            placeholder="0.00" 
+                            value={item.unitPrice} 
+                            onChange={e => handleItemChange(index, 'unitPrice', parseFloat(e.target.value))}
+                            className="pl-7"
+                          />
+                        </div>
                       </div>
                       <div className="col-span-1">
                         <Button type="button" variant="ghost" size="icon" onClick={() => handleRemoveItem(index)}>
