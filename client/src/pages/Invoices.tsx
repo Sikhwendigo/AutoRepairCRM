@@ -125,9 +125,22 @@ export default function Invoices() {
   };
 
   const handleSendEmail = (invoice: Invoice) => {
+    const subject = encodeURIComponent(`Invoice ${invoice.id} from AutoFlow`);
+    const body = encodeURIComponent(
+      `Dear ${invoice.customerName},\n\n` +
+      `Please find attached your invoice ${invoice.id} for R ${invoice.total.toFixed(2)}.\n\n` +
+      `Due Date: ${format(invoice.dueDate, 'dd MMM yyyy')}\n\n` +
+      `Breakdown:\n` +
+      invoice.items.map(item => `- ${item.description}: R ${item.total.toFixed(2)}`).join('\n') +
+      `\n\nThank you for your business.\n` +
+      `AutoFlow Workshop`
+    );
+
+    window.location.href = `mailto:${invoice.customerEmail}?subject=${subject}&body=${body}`;
+
     toast({
-      title: "Email Sent Successfully",
-      description: `Invoice ${invoice.id} has been sent to ${invoice.customerEmail}`,
+      title: "Email Client Opened",
+      description: `Drafting email to ${invoice.customerEmail}...`,
       action: <div className="h-8 w-8 bg-green-500/20 text-green-500 rounded-full flex items-center justify-center"><Check className="w-5 h-5" /></div>,
     });
   };
