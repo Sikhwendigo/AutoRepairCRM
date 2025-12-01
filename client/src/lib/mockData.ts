@@ -44,6 +44,29 @@ export interface Part {
   supplier: string;
 }
 
+export interface InvoiceItem {
+  id: string;
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  total: number;
+}
+
+export interface Invoice {
+  id: string;
+  jobId: string;
+  customerId: string;
+  customerName: string;
+  customerEmail: string;
+  status: 'Paid' | 'Unpaid' | 'Overdue';
+  date: Date;
+  dueDate: Date;
+  items: InvoiceItem[];
+  subtotal: number;
+  vat: number;
+  total: number;
+}
+
 // Helper for car parts since faker.vehicle.part might be missing
 const carParts = [
   "Brake Pad Set", "Oil Filter", "Air Filter", "Spark Plug", "Alternator", 
@@ -117,15 +140,77 @@ const generateParts = (count: number): Part[] => {
   }));
 };
 
+const generateInvoices = (jobs: Job[], customers: Customer[]): Invoice[] => {
+  return jobs
+    .filter(j => ['Completed', 'Collected'].includes(j.status))
+    .map((job, i) => {
+      const customer = customers.find(c => c.id === job.customerId)!;
+      const numItems = faker.number.int({ min: 2, max: 5 });
+      const items: InvoiceItem[] = [];
+      let subtotal = 0;
+
+      // Labor
+      const laborHours = faker.number.float({ min: 1, max: 5, fractionDigits: 1 });
+      const laborRate = 550; // R550 per hour
+      const laborTotal = laborHours * laborRate;
+      items.push({
+        id: faker.string.uuid(),
+        description: `Labor (${laborHours} hrs)`,
+        quantity: laborHours,
+        unitPrice: laborRate,
+        total: laborTotal,
+      });
+      subtotal += laborTotal;
+
+      // Parts
+      for (let k = 0; k < numItems - 1; k++) {
+        const qty = faker.number.int({ min: 1, max: 4 });
+        const price = parseFloat(faker.commerce.price({ min: 50, max: 800 }));
+        const total = qty * price;
+        items.push({
+          id: faker.string.uuid(),
+          description: getRandomPartName(),
+          quantity: qty,
+          unitPrice: price,
+          total: total,
+        });
+        subtotal += total;
+      }
+
+      const vat = subtotal * 0.15; // 15% VAT for SA
+      const total = subtotal + vat;
+      const date = job.date;
+      const dueDate = new Date(date);
+      dueDate.setDate(dueDate.getDate() + 14); // Net 14
+
+      return {
+        id: `INV-${2024000 + i}`,
+        jobId: job.id,
+        customerId: customer.id,
+        customerName: customer.name,
+        customerEmail: customer.email,
+        status: faker.helpers.arrayElement(['Paid', 'Unpaid', 'Overdue']),
+        date: date,
+        dueDate: dueDate,
+        items: items,
+        subtotal: subtotal,
+        vat: vat,
+        total: total,
+      };
+    });
+};
+
 // Initialize Mock Store
 const customers = generateCustomers(20);
 const vehicles = generateVehicles(customers);
 const jobs = generateJobs(30, vehicles, customers);
 const parts = generateParts(50);
+const invoices = generateInvoices(jobs, customers);
 
 export const mockData = {
   customers,
   vehicles,
   jobs,
   parts,
+  invoices,
 };
