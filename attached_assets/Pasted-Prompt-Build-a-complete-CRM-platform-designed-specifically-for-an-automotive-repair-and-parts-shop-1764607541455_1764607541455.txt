@@ -1,0 +1,124 @@
+Prompt:
+"Build a complete CRM platform designed specifically for an automotive repair and parts shop. The system must manage customers, vehicles, service jobs, parts inventory, quotes, invoices, appointments, and staff workflow. The CRM should be simple, fast, clean, and optimized for small to medium automotive workshops."
+
+Key Requirements:
+
+User Roles & Authentication:
+
+Admin, Manager, Technician, Receptionist
+
+Secure login, password reset, role-based permissions
+
+Customer Management:
+
+Add/edit customer profiles
+
+Store contact details, history, outstanding invoices
+
+Show all vehicles linked to each customer
+
+Vehicle Management:
+
+Store vehicle details: make, model, year, VIN, license plate, mileage
+
+Track service history per vehicle
+
+Upload inspection images
+
+Job Cards / Service Jobs:
+
+Create job cards for repairs or maintenance
+
+Assign technicians
+
+Track job stages: Booked → In Progress → Waiting Parts → Completed → Collected
+
+Include labor items, notes, findings, and recommendations
+
+Parts & Inventory Module:
+
+Add parts with SKU, supplier, cost price, selling price
+
+Track stock levels
+
+Low-stock alerts
+
+Connect parts to job cards
+
+Generate automatic parts usage reports
+
+Quotations & Invoicing:
+
+Generate professional quotes from job card items
+
+Convert quotes to invoices instantly
+
+Track paid/unpaid invoices
+
+VAT-compliant for South African businesses
+
+Appointments & Calendar:
+
+Book service appointments
+
+Technician scheduling
+
+Reminder system (email or SMS-ready)
+
+Dashboard & Reporting:
+
+Daily jobs overview
+
+Revenue stats
+
+Most used parts
+
+Technician productivity
+
+Customer return rate
+
+Communication Logs:
+
+Record customer calls, emails, WhatsApp conversations
+
+Auto-add messages to customer history
+
+South Africa Compliance & Integration:
+
+POPIA-compliant data handling
+
+Optional integration with SA payment processors (PayFast, Yoco, Ozow)
+
+Support for South African VAT formatting
+
+UI / UX Requirements:
+
+Easy navigation
+
+Clean workshop-friendly interface
+
+Quick search for customers, vehicles, and jobs
+
+Mobile-friendly for technicians
+
+Tech Stack (Optional):
+
+Backend: ASP.NET Core or Node.js
+
+Frontend: React or Angular
+
+Database: SQL Server / PostgreSQL
+
+Hosting: Azure South Africa region
+
+Output Expected:
+
+Database schema
+
+API structure
+
+UI design mockups or components
+
+Feature workflow diagrams
+
+Suggestions for expansion (e.g., loyalty program, automated reminders, supplier ordering)
