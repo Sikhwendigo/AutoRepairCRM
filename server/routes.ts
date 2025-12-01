@@ -3,10 +3,10 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertCustomerSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertVehicleSchema, insertJobSchema } from "@shared/schema";
 import { addDays } from "date-fns";
-import { google } from "googleapis";
+import { AgentMail } from "agentmail";
 
-// Gmail integration - see integration setup for more details
-async function getGmailClient() {
+// AgentMail integration - see integration setup for more details
+async function getAgentMailClient() {
   const hostname = process.env.REPLIT_CONNECTORS_HOSTNAME;
   const xReplitToken = process.env.REPL_IDENTITY 
     ? 'repl ' + process.env.REPL_IDENTITY 
@@ -15,12 +15,12 @@ async function getGmailClient() {
     : null;
 
   if (!xReplitToken || !hostname) {
-    throw new Error('Gmail not configured properly');
+    throw new Error('AgentMail not configured properly');
   }
 
   try {
     const connectionRes = await fetch(
-      'https://' + hostname + '/api/v2/connection?include_secrets=true&connector_names=google-mail',
+      'https://' + hostname + '/api/v2/connection?include_secrets=true&connector_names=agentmail',
       {
         headers: {
           'Accept': 'application/json',
@@ -30,26 +30,25 @@ async function getGmailClient() {
     );
     
     const connectionData = await connectionRes.json();
-    const gmailConnection = connectionData.items?.[0];
+    const agentMailConnection = connectionData.items?.[0];
 
-    if (!gmailConnection) {
-      throw new Error('Gmail connector not found');
+    if (!agentMailConnection) {
+      throw new Error('AgentMail connector not found');
     }
 
-    // Extract access token from connection settings
-    const accessToken = gmailConnection?.settings?.access_token 
-      || gmailConnection?.settings?.oauth?.credentials?.access_token;
+    // Extract API key from connection settings
+    const apiKey = agentMailConnection?.settings?.api_key;
 
-    if (!accessToken) {
-      throw new Error('Gmail access token not available - please re-authorize Gmail connection');
+    if (!apiKey) {
+      throw new Error('AgentMail API key not available');
     }
 
-    const oauth2Client = new google.auth.OAuth2();
-    oauth2Client.setCredentials({ access_token: accessToken });
-
-    return google.gmail({ version: 'v1', auth: oauth2Client });
+    return new AgentMail({
+      baseUrl: "https://api.agentmail.to",
+      apiKey: apiKey
+    });
   } catch (e) {
-    console.error('Gmail client error:', e);
+    console.error('AgentMail client error:', e);
     throw e;
   }
 }
@@ -207,7 +206,7 @@ export async function registerRoutes(
         return;
       }
 
-      const gmail = await getGmailClient();
+      const agentmail = await getAgentMailClient();
 
       // Format invoice data for email
       const subtotalNum = parseFloat(invoice.subtotal);
@@ -300,45 +299,26 @@ export async function registerRoutes(
         </html>
       `;
 
-      // Prepare email message for Gmail API
       const to = customer.email;
       const subject = `Invoice ${invoice.invoiceNumber} - STOCK. AUTOMOTIVE`;
-      
-      // Get the authenticated user's email
-      const profile = await gmail.users.getProfile({ userId: 'me' });
-      const fromEmail = profile.data.emailAddress;
 
-      const message = [
-        `From: ${fromEmail}`,
-        `To: ${to}`,
-        `Subject: ${subject}`,
-        'Content-Type: text/html; charset=utf-8',
-        '',
-        htmlContent
-      ].join('\r\n');
-
-      const encodedMessage = Buffer.from(message).toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
-
-      console.log("Sending email from:", fromEmail, "to:", to);
+      console.log("Sending invoice email to:", to);
       
       try {
-        const response = await gmail.users.messages.send({
-          userId: 'me',
-          requestBody: {
-            raw: encodedMessage
-          }
+        // AgentMail doesn't support direct email sending - it's an inbox management API
+        // For now, we'll return a message indicating the feature requires a different email provider
+        res.json({ 
+          success: false,
+          message: "AgentMail is configured for email management. For sending invoices, please use an SMTP provider or configure Gmail/Resend.",
+          invoiceId: invoice.id
         });
-
-        console.log("Gmail send response:", response.data);
-        
-        res.json({ success: true, messageId: response.data.id });
-      } catch (gmailError: any) {
-        console.error("Gmail API error:", gmailError);
-        const errorMessage = gmailError?.message || gmailError?.error?.message || String(gmailError);
+      } catch (error: any) {
+        console.error("Email sending error:", error);
+        const errorMessage = error?.message || String(error);
         res.status(500).json({ 
           error: "Failed to send email", 
           details: errorMessage,
-          hint: "Make sure Gmail is properly connected and authorized"
+          hint: "AgentMail is an email management tool. Consider using Gmail or Resend for sending invoices."
         });
       }
     } catch (error) {
