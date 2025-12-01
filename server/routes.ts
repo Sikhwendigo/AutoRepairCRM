@@ -91,16 +91,32 @@ export async function registerRoutes(
     try {
       const { items, ...invoiceData } = req.body;
       
-      // Validate invoice data
-      const invoiceParsed = insertInvoiceSchema.parse(invoiceData);
+      // Convert to proper types for Drizzle
+      const processed = {
+        ...invoiceData,
+        date: new Date(invoiceData.date),
+        dueDate: new Date(invoiceData.dueDate),
+        subtotal: invoiceData.subtotal.toString(),
+        vat: invoiceData.vat.toString(),
+        total: invoiceData.total.toString(),
+      };
       
-      // Validate items
-      const itemsParsed = (items || []).map((item: any) => insertInvoiceItemSchema.parse(item));
+      // Validate invoice data
+      const invoiceParsed = insertInvoiceSchema.parse(processed);
+      
+      // Validate and process items
+      const itemsParsed = (items || []).map((item: any) => ({
+        description: item.description,
+        quantity: (item.quantity).toString(),
+        unitPrice: (item.unitPrice).toString(),
+        total: (item.total).toString(),
+      }));
       
       const invoice = await storage.createInvoice(invoiceParsed, itemsParsed);
       res.json(invoice);
     } catch (error) {
-      res.status(400).json({ error: "Invalid invoice data" });
+      console.error("Invoice creation error:", error);
+      res.status(400).json({ error: "Invalid invoice data", details: error instanceof Error ? error.message : "" });
     }
   });
 
