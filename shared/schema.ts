@@ -53,6 +53,7 @@ export const invoiceItems = pgTable("invoice_items", {
   description: text("description").notNull(),
   quantity: numeric("quantity", { precision: 10, scale: 2 }).notNull(),
   unitPrice: numeric("unit_price", { precision: 10, scale: 2 }).notNull(),
+  markup: numeric("markup", { precision: 5, scale: 2 }).notNull().default("0"),
   total: numeric("total", { precision: 10, scale: 2 }).notNull(),
 });
 

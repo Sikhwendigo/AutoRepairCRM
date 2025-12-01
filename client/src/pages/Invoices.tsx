@@ -51,6 +51,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { Slider } from "@/components/ui/slider";
+
+type ItemFormState = {
+  description: string;
+  quantity: number | string;
+  unitPrice: number | string;
+  markup: number | string;
+};
 
 export default function Invoices() {
   const { invoices, customers, addInvoice } = useStore();
@@ -63,8 +71,8 @@ export default function Invoices() {
   
   // Form State
   const [customerId, setCustomerId] = useState("");
-  const [items, setItems] = useState<Omit<InvoiceItem, 'id' | 'total'>[]>([
-    { description: "", quantity: 1, unitPrice: 0 }
+  const [items, setItems] = useState<ItemFormState[]>([
+    { description: "", quantity: 1, unitPrice: 0, markup: 0 }
   ]);
 
   const filteredInvoices = invoices.filter(inv => {
@@ -74,7 +82,7 @@ export default function Invoices() {
   });
 
   const handleAddItem = () => {
-    setItems([...items, { description: "", quantity: 1, unitPrice: 0 }]);
+    setItems([...items, { description: "", quantity: 1, unitPrice: 0, markup: 0 }]);
   };
 
   const handleItemChange = (index: number, field: keyof typeof items[0], value: string | number) => {
@@ -96,12 +104,18 @@ export default function Invoices() {
     const customer = customers.find(c => c.id === customerId);
     if (!customer) return;
 
-    const invoiceItems = items.map(item => ({
-      description: item.description,
-      quantity: parseFloat(item.quantity as any),
-      unitPrice: parseFloat(item.unitPrice as any),
-      total: (parseFloat(item.quantity as any) * parseFloat(item.unitPrice as any)).toString(),
-    }));
+    const invoiceItems = items.map(item => {
+      const basePrice = parseFloat(item.unitPrice as any);
+      const markupPercent = parseFloat(item.markup as any) || 0;
+      const priceWithMarkup = basePrice * (1 + markupPercent / 100);
+      return {
+        description: item.description,
+        quantity: parseFloat(item.quantity as any),
+        unitPrice: priceWithMarkup.toString(),
+        markup: markupPercent,
+        total: (parseFloat(item.quantity as any) * priceWithMarkup).toString(),
+      };
+    });
 
     const subtotal = invoiceItems.reduce((sum, item) => sum + parseFloat(item.total as any), 0);
     const vat = subtotal * 0.15;
@@ -125,7 +139,7 @@ export default function Invoices() {
 
       setIsCreateOpen(false);
       setCustomerId("");
-      setItems([{ description: "", quantity: 1, unitPrice: 0 }]);
+      setItems([{ description: "", quantity: 1, unitPrice: 0, markup: 0 }]);
       toast({ title: "Invoice Created", description: "New invoice generated successfully." });
     } catch (error) {
       toast({ title: "Error", description: "Failed to create invoice", variant: "destructive" });
@@ -218,34 +232,49 @@ export default function Invoices() {
                   </Button>
                 </div>
                 {items.map((item, index) => (
-                  <div key={index} className="grid grid-cols-12 gap-2 items-end">
-                    <div className="col-span-6">
-                      <Input 
-                        placeholder="Description" 
-                        value={item.description} 
-                        onChange={e => handleItemChange(index, 'description', e.target.value)} 
-                      />
+                  <div key={index} className="space-y-3 p-3 border rounded-md bg-muted/30">
+                    <div className="grid grid-cols-12 gap-2 items-end">
+                      <div className="col-span-6">
+                        <Input 
+                          placeholder="Description" 
+                          value={item.description} 
+                          onChange={e => handleItemChange(index, 'description', e.target.value)} 
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <Input 
+                          type="number" 
+                          placeholder="Qty" 
+                          value={item.quantity} 
+                          onChange={e => handleItemChange(index, 'quantity', parseFloat(e.target.value))} 
+                        />
+                      </div>
+                      <div className="col-span-3">
+                        <Input 
+                          type="number" 
+                          placeholder="Price" 
+                          value={item.unitPrice} 
+                          onChange={e => handleItemChange(index, 'unitPrice', parseFloat(e.target.value))} 
+                        />
+                      </div>
+                      <div className="col-span-1">
+                        <Button type="button" variant="ghost" size="icon" onClick={() => handleRemoveItem(index)}>
+                          <Trash2 className="w-4 h-4 text-destructive" />
+                        </Button>
+                      </div>
                     </div>
-                    <div className="col-span-2">
-                      <Input 
-                        type="number" 
-                        placeholder="Qty" 
-                        value={item.quantity} 
-                        onChange={e => handleItemChange(index, 'quantity', parseFloat(e.target.value))} 
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <Label className="text-xs">Markup: {item.markup}%</Label>
+                      </div>
+                      <Slider 
+                        value={[item.markup || 0]}
+                        onValueChange={(value) => handleItemChange(index, 'markup', value[0])}
+                        min={0}
+                        max={100}
+                        step={1}
+                        className="w-full"
                       />
-                    </div>
-                    <div className="col-span-3">
-                      <Input 
-                        type="number" 
-                        placeholder="Price" 
-                        value={item.unitPrice} 
-                        onChange={e => handleItemChange(index, 'unitPrice', parseFloat(e.target.value))} 
-                      />
-                    </div>
-                    <div className="col-span-1">
-                      <Button type="button" variant="ghost" size="icon" onClick={() => handleRemoveItem(index)}>
-                        <Trash2 className="w-4 h-4 text-destructive" />
-                      </Button>
                     </div>
                   </div>
                 ))}
