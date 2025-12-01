@@ -161,6 +161,7 @@ export default function Invoices() {
       });
       
       if (res.ok) {
+        const data = await res.json();
         toast({
           title: "Email Sent Successfully",
           description: `Invoice ${invoiceToEmail.invoiceNumber || invoiceToEmail.id} has been emailed to ${invoiceToEmail.customerEmail}`,
@@ -169,15 +170,15 @@ export default function Invoices() {
       } else {
         const errorData = await res.json();
         toast({
-          title: "Email Setup Required",
-          description: "Gmail permission needs to be refreshed. Please re-authorize the Gmail connection in your Replit settings.",
+          title: "Email Error",
+          description: errorData.details || "Failed to send email",
           variant: "destructive"
         });
       }
     } catch (error) {
       toast({
-        title: "Email Setup Required",
-        description: "Gmail permission needs to be refreshed. Please re-authorize the Gmail connection in your Replit settings.",
+        title: "Error",
+        description: "Failed to send email. Please try again.",
         variant: "destructive"
       });
     }

@@ -277,7 +277,8 @@ export async function registerRoutes(
           console.error("Resend email error:", error);
           res.status(400).json({ 
             error: "Failed to send email", 
-            details: error.message || String(error)
+            details: error.message || String(error),
+            hint: "To send emails to any address, verify a domain at resend.com/domains and update the 'from' field in the code"
           });
         } else {
           console.log("Invoice email sent successfully:", data);
