@@ -6,8 +6,6 @@ import { addDays } from "date-fns";
 import { google } from "googleapis";
 
 // Gmail integration - see integration setup for more details
-let gmailConnectionSettings: any;
-
 async function getGmailClient() {
   const hostname = process.env.REPLIT_CONNECTORS_HOSTNAME;
   const xReplitToken = process.env.REPL_IDENTITY 
@@ -16,36 +14,44 @@ async function getGmailClient() {
     ? 'depl ' + process.env.WEB_REPL_RENEWAL 
     : null;
 
-  if (!xReplitToken) {
-    throw new Error('X_REPLIT_TOKEN not found for repl/depl');
+  if (!xReplitToken || !hostname) {
+    throw new Error('Gmail not configured properly');
   }
 
-  gmailConnectionSettings = await fetch(
-    'https://' + hostname + '/api/v2/connection?include_secrets=true&connector_names=google-mail',
-    {
-      headers: {
-        'Accept': 'application/json',
-        'X_REPLIT_TOKEN': xReplitToken
+  try {
+    const connectionRes = await fetch(
+      'https://' + hostname + '/api/v2/connection?include_secrets=true&connector_names=google-mail',
+      {
+        headers: {
+          'Accept': 'application/json',
+          'X_REPLIT_TOKEN': xReplitToken
+        }
       }
+    );
+    
+    const connectionData = await connectionRes.json();
+    const gmailConnection = connectionData.items?.[0];
+
+    if (!gmailConnection) {
+      throw new Error('Gmail connector not found');
     }
-  ).then(res => res.json()).then(data => data.items?.[0]);
 
-  if (!gmailConnectionSettings) {
-    throw new Error('Gmail not connected');
+    // Extract access token from connection settings
+    const accessToken = gmailConnection?.settings?.access_token 
+      || gmailConnection?.settings?.oauth?.credentials?.access_token;
+
+    if (!accessToken) {
+      throw new Error('Gmail access token not available - please re-authorize Gmail connection');
+    }
+
+    const oauth2Client = new google.auth.OAuth2();
+    oauth2Client.setCredentials({ access_token: accessToken });
+
+    return google.gmail({ version: 'v1', auth: oauth2Client });
+  } catch (e) {
+    console.error('Gmail client error:', e);
+    throw e;
   }
-
-  const accessToken = gmailConnectionSettings?.settings?.access_token || gmailConnectionSettings.settings?.oauth?.credentials?.access_token;
-
-  if (!accessToken) {
-    throw new Error('Gmail access token not found');
-  }
-
-  const oauth2Client = new google.auth.OAuth2();
-  oauth2Client.setCredentials({
-    access_token: accessToken
-  });
-
-  return google.gmail({ version: 'v1', auth: oauth2Client });
 }
 
 export async function registerRoutes(
@@ -315,19 +321,34 @@ export async function registerRoutes(
 
       console.log("Sending email from:", fromEmail, "to:", to);
       
-      const response = await gmail.users.messages.send({
-        userId: 'me',
-        requestBody: {
-          raw: encodedMessage
-        }
-      });
+      try {
+        const response = await gmail.users.messages.send({
+          userId: 'me',
+          requestBody: {
+            raw: encodedMessage
+          }
+        });
 
-      console.log("Gmail send response:", response.data);
-      
-      res.json({ success: true, messageId: response.data.id });
+        console.log("Gmail send response:", response.data);
+        
+        res.json({ success: true, messageId: response.data.id });
+      } catch (gmailError: any) {
+        console.error("Gmail API error:", gmailError);
+        const errorMessage = gmailError?.message || gmailError?.error?.message || String(gmailError);
+        res.status(500).json({ 
+          error: "Failed to send email", 
+          details: errorMessage,
+          hint: "Make sure Gmail is properly connected and authorized"
+        });
+      }
     } catch (error) {
       console.error("Email sending error:", error);
-      res.status(500).json({ error: "Failed to send email", details: error instanceof Error ? error.message : String(error) });
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      res.status(500).json({ 
+        error: "Failed to send email", 
+        details: errorMsg,
+        hint: "Error: " + errorMsg
+      });
     }
   });
 
