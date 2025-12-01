@@ -42,10 +42,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       <div className="w-64 bg-sidebar border-r border-sidebar-border flex-shrink-0 flex flex-col text-sidebar-foreground">
         <div className="p-6 flex items-center gap-3">
           <div className="w-8 h-8 rounded bg-primary flex items-center justify-center overflow-hidden">
-            <img src={logo} alt="SEOCK. Logo" className="w-full h-full object-cover" />
+            <img src={logo} alt="STOCK. Logo" className="w-full h-full object-cover" />
           </div>
           <div className="flex flex-col leading-tight">
-            <span className="font-display font-black text-lg tracking-tight">SEOCK.</span>
+            <span className="font-display font-black text-lg tracking-tight">STOCK.</span>
             <span className="text-xs tracking-wide font-medium text-sidebar-foreground/80">AUTOMOTIVE</span>
           </div>
         </div>
