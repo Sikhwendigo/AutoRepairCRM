@@ -28,10 +28,11 @@ export interface Job {
   status: JobStatus;
   description: string;
   technician: string;
-  cost: number;
-  date: Date;
-  customerName: string; 
-  vehicleName: string; 
+  cost: number | string;
+  date: Date | string;
+  createdAt?: string;
+  customerName?: string; 
+  vehicleName?: string; 
 }
 
 export interface Part {
@@ -78,7 +79,8 @@ interface StoreContextType {
   invoices: Invoice[];
   addCustomer: (customer: Omit<Customer, 'id'>) => Promise<void>;
   addVehicle: (vehicle: Omit<Vehicle, 'id'>) => Promise<void>;
-  addJob: (job: Omit<Job, 'id'>) => void;
+  addJob: (job: any) => Promise<void>;
+  updateJobStatus: (id: string, status: JobStatus) => Promise<void>;
   addInvoice: (invoice: any) => Promise<void>;
   addPart: (part: Omit<Part, 'id'>) => void;
 }
@@ -92,13 +94,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [parts, setParts] = useState<Part[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
 
-  // Load customers, vehicles, and invoices from API on mount
+  // Load customers, vehicles, jobs, and invoices from API on mount
   useEffect(() => {
     const loadData = async () => {
       try {
-        const [customersRes, vehiclesRes, invoicesRes] = await Promise.all([
+        const [customersRes, vehiclesRes, jobsRes, invoicesRes] = await Promise.all([
           fetch('/api/customers'),
           fetch('/api/vehicles'),
+          fetch('/api/jobs'),
           fetch('/api/invoices')
         ]);
         
@@ -112,6 +115,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           setVehicles(data);
         }
         
+        if (jobsRes.ok) {
+          const data = await jobsRes.json();
+          const jobsWithNames = data.map((job: Job) => {
+            const customer = customers.find(c => c.id === job.customerId);
+            const vehicle = vehicles.find(v => v.id === job.vehicleId);
+            return {
+              ...job,
+              customerName: customer?.name || 'Unknown',
+              vehicleName: vehicle ? `${vehicle.year} ${vehicle.make} ${vehicle.model}` : 'Unknown'
+            };
+          });
+          setJobs(jobsWithNames);
+        }
+        
         if (invoicesRes.ok) {
           const data = await invoicesRes.json();
           setInvoices(data);
@@ -122,7 +139,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
     
     loadData();
-  }, []);
+  }, [customers, vehicles]);
 
   const addCustomer = async (customerData: Omit<Customer, 'id'>) => {
     try {
@@ -164,13 +181,51 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const addJob = (jobData: Omit<Job, 'id'>) => {
-    // TODO: Implement job API
-    const newJob: Job = {
-      ...jobData,
-      id: Math.random().toString(36).substr(2, 9),
-    };
-    setJobs(prev => [...prev, newJob]);
+  const addJob = async (jobData: any) => {
+    try {
+      const res = await fetch('/api/jobs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(jobData)
+      });
+      
+      if (res.ok) {
+        const newJob = await res.json();
+        const customer = customers.find(c => c.id === newJob.customerId);
+        const vehicle = vehicles.find(v => v.id === newJob.vehicleId);
+        const jobWithNames = {
+          ...newJob,
+          customerName: customer?.name || 'Unknown',
+          vehicleName: vehicle ? `${vehicle.year} ${vehicle.make} ${vehicle.model}` : 'Unknown'
+        };
+        setJobs(prev => [...prev, jobWithNames]);
+      } else {
+        throw new Error('Failed to create job');
+      }
+    } catch (error) {
+      console.error('Error creating job:', error);
+      throw error;
+    }
+  };
+
+  const updateJobStatus = async (id: string, status: JobStatus) => {
+    try {
+      const res = await fetch(`/api/jobs/${id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status })
+      });
+      
+      if (res.ok) {
+        const updatedJob = await res.json();
+        setJobs(prev => prev.map(j => j.id === id ? { ...j, ...updatedJob } : j));
+      } else {
+        throw new Error('Failed to update job status');
+      }
+    } catch (error) {
+      console.error('Error updating job status:', error);
+      throw error;
+    }
   };
 
   const addInvoice = async (invoiceData: any) => {
@@ -217,6 +272,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       addCustomer,
       addVehicle,
       addJob,
+      updateJobStatus,
       addInvoice,
       addPart
     }}>

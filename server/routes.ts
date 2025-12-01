@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertCustomerSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertVehicleSchema } from "@shared/schema";
+import { insertCustomerSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertVehicleSchema, insertJobSchema } from "@shared/schema";
 import { addDays } from "date-fns";
 
 // Resend integration - see integration setup for more details
@@ -81,6 +81,44 @@ export async function registerRoutes(
       res.json(vehicle);
     } catch (error) {
       res.status(400).json({ error: "Invalid vehicle data" });
+    }
+  });
+
+  // Jobs routes
+  app.get("/api/jobs", async (req, res) => {
+    try {
+      const allJobs = await storage.getJobs();
+      res.json(allJobs);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch jobs" });
+    }
+  });
+
+  app.post("/api/jobs", async (req, res) => {
+    try {
+      const { date, ...data } = req.body;
+      const parsed = insertJobSchema.parse({
+        ...data,
+        date: date ? new Date(date) : new Date(),
+      });
+      const job = await storage.createJob(parsed);
+      res.json(job);
+    } catch (error) {
+      res.status(400).json({ error: "Invalid job data" });
+    }
+  });
+
+  app.patch("/api/jobs/:id/status", async (req, res) => {
+    try {
+      const { status } = req.body;
+      const job = await storage.updateJobStatus(req.params.id, status);
+      if (!job) {
+        res.status(404).json({ error: "Job not found" });
+        return;
+      }
+      res.json(job);
+    } catch (error) {
+      res.status(400).json({ error: "Failed to update job status" });
     }
   });
 

@@ -3,7 +3,29 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
-import { Clock, User, Car } from "lucide-react";
+import { Clock, User, Car, Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useState } from "react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { useToast } from "@/hooks/use-toast";
 
 const columns: { id: JobStatus; title: string; color: string }[] = [
   { id: 'Booked', title: 'Booked', color: 'bg-gray-100 text-gray-700 border-gray-200' },
@@ -14,16 +36,132 @@ const columns: { id: JobStatus; title: string; color: string }[] = [
 ];
 
 export default function Jobs() {
-  const { jobs } = useStore();
+  const { jobs, customers, vehicles, addJob, updateJobStatus } = useStore();
+  const { toast } = useToast();
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [formData, setFormData] = useState({
+    vehicleId: "",
+    customerId: "",
+    description: "",
+    technician: "",
+    cost: "",
+  });
 
   const getJobsByStatus = (status: JobStatus) => {
     return jobs.filter(job => job.status === status);
+  };
+
+  const handleAddJob = async () => {
+    if (!formData.vehicleId || !formData.customerId || !formData.description) {
+      toast({ title: "Error", description: "Please fill in all required fields", variant: "destructive" });
+      return;
+    }
+
+    try {
+      await addJob({
+        vehicleId: formData.vehicleId,
+        customerId: formData.customerId,
+        status: "Booked",
+        description: formData.description,
+        technician: formData.technician,
+        cost: formData.cost ? parseFloat(formData.cost).toString() : "0",
+        date: new Date().toISOString(),
+      });
+
+      setIsCreateOpen(false);
+      setFormData({
+        vehicleId: "",
+        customerId: "",
+        description: "",
+        technician: "",
+        cost: "",
+      });
+      toast({ title: "Job Created", description: "New job has been created successfully." });
+    } catch (error) {
+      toast({ title: "Error", description: "Failed to create job", variant: "destructive" });
+    }
   };
 
   return (
     <div className="h-full flex flex-col space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-bold tracking-tight">Job Management</h1>
+        <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+          <DialogTrigger asChild>
+            <Button>
+              <Plus className="w-4 h-4 mr-2" />
+              Create Job
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-[500px]">
+            <DialogHeader>
+              <DialogTitle>Create New Job</DialogTitle>
+              <DialogDescription>
+                Create a new repair job for a vehicle.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-4 py-4">
+              <div className="grid gap-2">
+                <Label htmlFor="customer">Customer</Label>
+                <Select value={formData.customerId} onValueChange={(value) => setFormData({...formData, customerId: value})}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select customer" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {customers.map(c => (
+                      <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="vehicle">Vehicle</Label>
+                <Select value={formData.vehicleId} onValueChange={(value) => setFormData({...formData, vehicleId: value})}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select vehicle" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {vehicles.filter(v => v.customerId === formData.customerId).map(v => (
+                      <SelectItem key={v.id} value={v.id}>{v.year} {v.make} {v.model} ({v.plate})</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="description">Description</Label>
+                <Textarea
+                  id="description"
+                  placeholder="Describe the repair work..."
+                  value={formData.description}
+                  onChange={(e) => setFormData({...formData, description: e.target.value})}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="technician">Technician</Label>
+                <Input
+                  id="technician"
+                  placeholder="Technician name"
+                  value={formData.technician}
+                  onChange={(e) => setFormData({...formData, technician: e.target.value})}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="cost">Estimated Cost (R)</Label>
+                <Input
+                  id="cost"
+                  type="number"
+                  placeholder="0.00"
+                  value={formData.cost}
+                  onChange={(e) => setFormData({...formData, cost: e.target.value})}
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsCreateOpen(false)}>Cancel</Button>
+              <Button onClick={handleAddJob}>Create Job</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
       
       <div className="flex-1 overflow-x-auto pb-4">
@@ -59,9 +197,37 @@ export default function Jobs() {
   );
 }
 
-function JobCard({ job }: { job: Job }) {
+function JobCard({ job, onStatusChange }: { job: Job; onStatusChange?: (status: JobStatus) => void }) {
+  const { updateJobStatus } = useStore();
+  const { toast } = useToast();
+  const nextStatusMap: Record<JobStatus, JobStatus> = {
+    'Booked': 'In Progress',
+    'In Progress': 'Waiting Parts',
+    'Waiting Parts': 'Completed',
+    'Completed': 'Collected',
+    'Collected': 'Collected'
+  };
+
+  const handleStatusClick = async () => {
+    if (job.status === 'Collected') return;
+    
+    const nextStatus = nextStatusMap[job.status];
+    try {
+      await updateJobStatus(job.id, nextStatus);
+      onStatusChange?.(nextStatus);
+      toast({ title: "Status Updated", description: `Job moved to ${nextStatus}` });
+    } catch (error) {
+      toast({ title: "Error", description: "Failed to update job status", variant: "destructive" });
+    }
+  };
+
+  const dateString = typeof job.date === 'string' ? new Date(job.date).toLocaleDateString() : job.date?.toLocaleDateString?.() || '';
+
   return (
-    <Card className="cursor-pointer hover:shadow-md transition-all hover:border-primary/50 group">
+    <Card 
+      className="cursor-pointer hover:shadow-md transition-all hover:border-primary/50 group"
+      onClick={handleStatusClick}
+    >
       <CardContent className="p-4 space-y-3">
         <div className="flex items-start justify-between gap-2">
           <h4 className="font-bold text-sm leading-tight group-hover:text-primary transition-colors">{job.vehicleName}</h4>
@@ -79,12 +245,17 @@ function JobCard({ job }: { job: Job }) {
           </div>
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <Clock className="w-3 h-3" />
-            <span>{job.date.toLocaleDateString()}</span>
+            <span>{dateString}</span>
           </div>
           {job.technician && (
             <div className="flex items-center gap-2 text-xs text-primary font-medium mt-1">
               <div className="w-2 h-2 rounded-full bg-primary/50" />
               <span>{job.technician}</span>
+            </div>
+          )}
+          {job.cost && job.cost !== "0" && (
+            <div className="text-xs font-semibold text-green-600 mt-1">
+              R {parseFloat(job.cost as string).toFixed(2)}
             </div>
           )}
         </div>

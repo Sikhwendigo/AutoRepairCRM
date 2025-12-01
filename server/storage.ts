@@ -1,6 +1,6 @@
 import { eq, desc } from "drizzle-orm";
 import { db } from "./db";
-import { customers, invoices, invoiceItems, vehicles, Customer, InsertCustomer, Invoice, InsertInvoice, InvoiceItem, InsertInvoiceItem, Vehicle, InsertVehicle } from "@shared/schema";
+import { customers, invoices, invoiceItems, vehicles, jobs, Customer, InsertCustomer, Invoice, InsertInvoice, InvoiceItem, InsertInvoiceItem, Vehicle, InsertVehicle, Job, InsertJob } from "@shared/schema";
 
 export interface IStorage {
   // Customers
@@ -12,6 +12,12 @@ export interface IStorage {
   getVehicles(): Promise<Vehicle[]>;
   getVehicle(id: string): Promise<Vehicle | undefined>;
   createVehicle(vehicle: InsertVehicle): Promise<Vehicle>;
+
+  // Jobs
+  getJobs(): Promise<Job[]>;
+  getJob(id: string): Promise<Job | undefined>;
+  createJob(job: InsertJob): Promise<Job>;
+  updateJobStatus(id: string, status: string): Promise<Job | undefined>;
   
   // Invoices
   getInvoices(): Promise<(Invoice & { items: InvoiceItem[] })[]>;
@@ -48,6 +54,25 @@ export const storage: IStorage = {
 
   async createVehicle(vehicle: InsertVehicle) {
     const result = await db.insert(vehicles).values(vehicle).returning();
+    return result[0];
+  },
+
+  async getJobs() {
+    return await db.select().from(jobs).orderBy(desc(jobs.createdAt));
+  },
+
+  async getJob(id: string) {
+    const result = await db.select().from(jobs).where(eq(jobs.id, id)).limit(1);
+    return result[0];
+  },
+
+  async createJob(job: InsertJob) {
+    const result = await db.insert(jobs).values(job).returning();
+    return result[0];
+  },
+
+  async updateJobStatus(id: string, status: string) {
+    const result = await db.update(jobs).set({ status }).where(eq(jobs.id, id)).returning();
     return result[0];
   },
 
